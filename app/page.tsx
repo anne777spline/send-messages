@@ -1157,309 +1157,322 @@ export default function Home() {
             {/* Inline Search Bar */}
             <form
               onSubmit={handleSearch}
-              className={`rounded-2xl p-3 flex flex-col sm:flex-row items-center gap-3 border transition-colors relative z-30 ${isDark ? 'bg-[#222222] border-[#333333]' : 'bg-white/95 backdrop-blur-md border-gray-200/90 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.06)]'
+              className={`rounded-3xl p-4 sm:p-5 flex flex-col gap-3.5 border transition-colors relative z-30 ${isDark
+                ? 'bg-[#222222] border-[#333333]'
+                : 'bg-white/95 backdrop-blur-md border-gray-200/90 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.06)]'
                 }`}
             >
-              <div className="relative flex-1 min-w-[180px] w-full">
-                <input
-                  type="text"
-                  placeholder="Search by building, owner, phone or unit number"
-                  value={searchTerm}
-                  onChange={e => setSearchTerm(e.target.value)}
-                  className={`w-full rounded-xl px-4 py-2.5 text-sm border focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 ${isDark
-                    ? 'bg-[#181818] border-[#3a3a3a] text-white placeholder-[#666666]'
-                    : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-                    }`}
-                />
-                {searchTerm && (
+              {/* Row 1: Keyword Input + Search & Clear Action Buttons */}
+              <div className="flex items-center gap-2.5 w-full">
+                <div className="relative flex-1 min-w-0">
+                  <input
+                    type="text"
+                    placeholder="Search by building, owner, phone or unit number..."
+                    value={searchTerm}
+                    onChange={e => setSearchTerm(e.target.value)}
+                    className={`w-full rounded-xl px-4 py-2.5 text-sm border focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 ${isDark
+                      ? 'bg-[#181818] border-[#3a3a3a] text-white placeholder-[#666666]'
+                      : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
+                      }`}
+                  />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm('')}
+                      className={`absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer ${isDark ? 'text-[#888888] hover:text-white' : 'text-gray-400 hover:text-gray-700'
+                        }`}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Search Button */}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  title="Search Properties"
+                  className="bg-[#89c900] hover:bg-[#7bb700] active:bg-[#6fa500] disabled:opacity-50 text-gray-950 font-bold px-4 sm:px-5 h-[42px] rounded-xl flex items-center justify-center gap-2 transition shadow-sm flex-shrink-0 cursor-pointer"
+                >
+                  {loading ? (
+                    <RefreshCw className="w-4 h-4 animate-spin text-gray-950" />
+                  ) : (
+                    <Search className="w-4 h-4 text-gray-950" />
+                  )}
+                  <span className="hidden sm:inline text-sm">Search</span>
+                </button>
+
+                {/* Clear button if search is active */}
+                {(searchTerm || selectedArea || selectedBuilding || selectedRooms.length > 0) && (
                   <button
                     type="button"
-                    onClick={() => setSearchTerm('')}
-                    className={`absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer ${isDark ? 'text-[#888888] hover:text-white' : 'text-gray-400 hover:text-gray-700'
+                    onClick={handleClearFilters}
+                    title="Clear all filters"
+                    className={`h-[42px] px-3.5 rounded-xl border transition flex items-center justify-center flex-shrink-0 cursor-pointer shadow-sm ${isDark
+                      ? 'bg-[#181818] border-[#3a3a3a] text-[#aaaaaa] hover:text-white hover:bg-[#252525] hover:border-[#555555]'
+                      : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-gray-50 hover:border-gray-300'
                       }`}
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-5 h-5" />
                   </button>
                 )}
               </div>
 
-              {/* Custom Styled Area / Zone Select Dropdown */}
-              <div ref={areaDropdownRef} className="relative w-full sm:w-56 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAreaOpen(!isAreaOpen);
-                    setIsBuildingOpen(false);
-                    setIsRoomsOpen(false);
-                  }}
-                  className={`w-full rounded-xl px-3.5 py-2.5 text-sm flex justify-between items-center border transition focus:outline-none focus:border-blue-500 cursor-pointer ${isDark
-                    ? 'bg-[#181818] border-[#3a3a3a] text-white hover:border-[#555555]'
-                    : 'bg-gray-50 border-gray-200 text-gray-900 hover:border-gray-300'
-                    }`}
-                >
-                  <span className="truncate pr-2">
-                    {areasLoading
-                      ? 'Loading areas...'
-                      : selectedArea || `All Areas (${areas.length.toLocaleString()})`}
-                  </span>
-                  <ChevronDown className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${isAreaOpen ? 'rotate-180' : ''} ${isDark ? 'text-[#888888]' : 'text-gray-500'}`} />
-                </button>
-
-                {isAreaOpen && (
-                  <div
-                    className={`absolute top-full left-0 mt-1.5 w-full rounded-xl border shadow-2xl z-50 overflow-hidden ${isDark ? 'bg-[#1e1e1e] border-[#3a3a3a]' : 'bg-white border-gray-200'
+              {/* Row 2: Categorical Filter Dropdowns (Area, Building, Rooms) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
+                {/* Custom Styled Area / Zone Select Dropdown */}
+                <div ref={areaDropdownRef} className="relative w-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAreaOpen(!isAreaOpen);
+                      setIsBuildingOpen(false);
+                      setIsRoomsOpen(false);
+                    }}
+                    className={`w-full rounded-xl px-3.5 py-2.5 text-sm flex justify-between items-center border transition focus:outline-none focus:border-blue-500 cursor-pointer ${isDark
+                      ? 'bg-[#181818] border-[#3a3a3a] text-white hover:border-[#555555]'
+                      : 'bg-gray-50 border-gray-200 text-gray-900 hover:border-gray-300'
                       }`}
                   >
-                    {areas.length > 5 && (
-                      <div className={`p-2 border-b ${isDark ? 'border-[#2d2d2d] bg-[#181818]' : 'border-gray-100 bg-gray-50'}`}>
-                        <input
-                          type="text"
-                          placeholder="Filter areas..."
-                          value={areaSearch}
-                          onChange={e => setAreaSearch(e.target.value)}
-                          className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none ${isDark
-                            ? 'bg-[#222222] border-[#333333] text-white placeholder-[#777777] focus:border-blue-500'
-                            : 'bg-white border-gray-200 text-gray-900 placeholder-gray-400 focus:border-blue-500'
-                            }`}
-                        />
-                      </div>
-                    )}
+                    <span className="truncate pr-2">
+                      {areasLoading
+                        ? 'Loading areas...'
+                        : selectedArea || `All Areas (${areas.length.toLocaleString()})`}
+                    </span>
+                    <ChevronDown className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${isAreaOpen ? 'rotate-180' : ''} ${isDark ? 'text-[#888888]' : 'text-gray-500'}`} />
+                  </button>
 
-                    <div className="max-h-60 overflow-y-auto py-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedArea('');
-                          setSelectedBuilding('');
-                          setIsAreaOpen(false);
-                          setAreaSearch('');
-                        }}
-                        className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between transition cursor-pointer ${!selectedArea
-                          ? isDark
-                            ? 'bg-blue-600/20 text-blue-400 font-semibold'
-                            : 'bg-blue-50 text-blue-600 font-semibold'
-                          : isDark
-                            ? 'hover:bg-[#2a2a2a] text-white'
-                            : 'hover:bg-gray-50 text-gray-800'
-                          }`}
-                      >
-                        <span>All Areas ({areas.length.toLocaleString()})</span>
-                        {!selectedArea && <Check className="w-3.5 h-3.5 text-blue-500" />}
-                      </button>
-
-                      {areas
-                        .filter(a => a.toLowerCase().includes(areaSearch.toLowerCase()))
-                        .map(a => (
-                          <button
-                            key={a}
-                            type="button"
-                            onClick={() => {
-                              setSelectedArea(a);
-                              setSelectedBuilding('');
-                              setIsAreaOpen(false);
-                              setAreaSearch('');
-                            }}
-                            className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between transition cursor-pointer ${selectedArea === a
-                              ? isDark
-                                ? 'bg-blue-600/20 text-blue-400 font-semibold'
-                                : 'bg-blue-50 text-blue-600 font-semibold'
-                              : isDark
-                                ? 'hover:bg-[#2a2a2a] text-[#cccccc] hover:text-white'
-                                : 'hover:bg-gray-50 text-gray-800'
+                  {isAreaOpen && (
+                    <div
+                      className={`absolute top-full left-0 mt-1.5 w-full rounded-xl border shadow-2xl z-50 overflow-hidden ${isDark ? 'bg-[#1e1e1e] border-[#3a3a3a]' : 'bg-white border-gray-200'
+                        }`}
+                    >
+                      {areas.length > 5 && (
+                        <div className={`p-2 border-b ${isDark ? 'border-[#2d2d2d] bg-[#181818]' : 'border-gray-100 bg-gray-50'}`}>
+                          <input
+                            type="text"
+                            placeholder="Filter areas..."
+                            value={areaSearch}
+                            onChange={e => setAreaSearch(e.target.value)}
+                            className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none ${isDark
+                              ? 'bg-[#222222] border-[#333333] text-white placeholder-[#777777] focus:border-blue-500'
+                              : 'bg-white border-gray-200 text-gray-900 placeholder-gray-400 focus:border-blue-500'
                               }`}
-                          >
-                            <span className="truncate pr-2">{a}</span>
-                            {selectedArea === a && <Check className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />}
-                          </button>
-                        ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+                          />
+                        </div>
+                      )}
 
-              {/* Custom Styled Building Select Dropdown */}
-              <div ref={buildingDropdownRef} className="relative w-full sm:w-64 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsBuildingOpen(!isBuildingOpen);
-                    setIsAreaOpen(false);
-                    setIsRoomsOpen(false);
-                  }}
-                  className={`w-full rounded-xl px-3.5 py-2.5 text-sm flex justify-between items-center border transition focus:outline-none focus:border-blue-500 cursor-pointer ${isDark
-                    ? 'bg-[#181818] border-[#3a3a3a] text-white hover:border-[#555555]'
-                    : 'bg-gray-50 border-gray-200 text-gray-900 hover:border-gray-300'
-                    }`}
-                >
-                  <span className="truncate pr-2">
-                    {buildingsLoading
-                      ? 'Loading buildings...'
-                      : selectedBuilding || `All Buildings (${buildings.length.toLocaleString()})`}
-                  </span>
-                  <ChevronDown className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${isBuildingOpen ? 'rotate-180' : ''} ${isDark ? 'text-[#888888]' : 'text-gray-500'}`} />
-                </button>
-
-                {isBuildingOpen && (
-                  <div
-                    className={`absolute top-full left-0 mt-1.5 w-full rounded-xl border shadow-2xl z-50 overflow-hidden ${isDark ? 'bg-[#1e1e1e] border-[#3a3a3a]' : 'bg-white border-gray-200'
-                      }`}
-                  >
-                    {/* Optional Quick Filter input if list is long */}
-                    {buildings.length > 6 && (
-                      <div className={`p-2 border-b ${isDark ? 'border-[#2d2d2d] bg-[#181818]' : 'border-gray-100 bg-gray-50'}`}>
-                        <input
-                          type="text"
-                          placeholder="Filter buildings..."
-                          value={buildingSearch}
-                          onChange={e => setBuildingSearch(e.target.value)}
-                          className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none ${isDark
-                            ? 'bg-[#222222] border-[#333333] text-white placeholder-[#777777] focus:border-blue-500'
-                            : 'bg-white border-gray-200 text-gray-900 placeholder-gray-400 focus:border-blue-500'
-                            }`}
-                        />
-                      </div>
-                    )}
-
-                    <div className="max-h-60 overflow-y-auto py-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedBuilding('');
-                          setIsBuildingOpen(false);
-                          setBuildingSearch('');
-                        }}
-                        className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between transition cursor-pointer ${!selectedBuilding
-                          ? isDark
-                            ? 'bg-blue-600/20 text-blue-400 font-semibold'
-                            : 'bg-blue-50 text-blue-600 font-semibold'
-                          : isDark
-                            ? 'hover:bg-[#2a2a2a] text-white'
-                            : 'hover:bg-gray-50 text-gray-800'
-                          }`}
-                      >
-                        <span>All Buildings ({buildings.length.toLocaleString()})</span>
-                        {!selectedBuilding && <Check className="w-3.5 h-3.5 text-blue-500" />}
-                      </button>
-
-                      {buildings
-                        .filter(b => b.toLowerCase().includes(buildingSearch.toLowerCase()))
-                        .map(b => (
-                          <button
-                            key={b}
-                            type="button"
-                            onClick={() => {
-                              setSelectedBuilding(b);
-                              setIsBuildingOpen(false);
-                              setBuildingSearch('');
-                            }}
-                            className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between transition cursor-pointer ${selectedBuilding === b
-                              ? isDark
-                                ? 'bg-blue-600/20 text-blue-400 font-semibold'
-                                : 'bg-blue-50 text-blue-600 font-semibold'
-                              : isDark
-                                ? 'hover:bg-[#2a2a2a] text-[#cccccc] hover:text-white'
-                                : 'hover:bg-gray-50 text-gray-800'
-                              }`}
-                          >
-                            <span className="truncate pr-2">{b}</span>
-                            {selectedBuilding === b && <Check className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />}
-                          </button>
-                        ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Rooms Multi-Select Dropdown */}
-              <div ref={roomsDropdownRef} className="relative w-full sm:w-48 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsRoomsOpen(!isRoomsOpen);
-                    setIsAreaOpen(false);
-                    setIsBuildingOpen(false);
-                  }}
-                  className={`w-full rounded-xl px-3.5 py-2.5 text-sm flex justify-between items-center border transition focus:outline-none focus:border-blue-500 cursor-pointer ${isDark
-                    ? 'bg-[#181818] border-[#3a3a3a] text-white hover:border-[#555555]'
-                    : 'bg-gray-50 border-gray-200 text-gray-900 hover:border-gray-300'
-                    }`}
-                >
-                  <span className="truncate pr-2">
-                    {roomsLoading
-                      ? 'Loading rooms...'
-                      : selectedRooms.length === 0
-                        ? 'All Rooms'
-                        : selectedRooms.length === 1
-                          ? formatRoomLabel(selectedRooms[0])
-                          : `${selectedRooms.length} Rooms Selected`}
-                  </span>
-                  <ChevronDown className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${isRoomsOpen ? 'rotate-180' : ''} ${isDark ? 'text-[#888888]' : 'text-gray-500'}`} />
-                </button>
-
-                {isRoomsOpen && (
-                  <div
-                    className={`absolute top-full left-0 mt-1.5 w-full rounded-xl border shadow-2xl z-50 max-h-60 overflow-y-auto py-1 ${isDark ? 'bg-[#1e1e1e] border-[#3a3a3a]' : 'bg-white border-gray-200'
-                      }`}
-                  >
-                    {roomsLoading ? (
-                      <div className={`px-3 py-3 text-sm text-center ${isDark ? 'text-[#888888]' : 'text-gray-400'}`}>
-                        Loading rooms...
-                      </div>
-                    ) : roomsOptions.length === 0 ? (
-                      <div className={`px-3 py-3 text-sm text-center ${isDark ? 'text-[#888888]' : 'text-gray-400'}`}>
-                        No rooms found
-                      </div>
-                    ) : (
-                      roomsOptions.map(room => (
-                        <label
-                          key={room}
-                          className={`flex items-center gap-2.5 px-3.5 py-2 cursor-pointer text-sm transition ${isDark ? 'hover:bg-[#2a2a2a] text-white' : 'hover:bg-gray-50 text-gray-900'
+                      <div className="max-h-60 overflow-y-auto py-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedArea('');
+                            setSelectedBuilding('');
+                            setIsAreaOpen(false);
+                            setAreaSearch('');
+                          }}
+                          className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between transition cursor-pointer ${!selectedArea
+                            ? isDark
+                              ? 'bg-blue-600/20 text-blue-400 font-semibold'
+                              : 'bg-blue-50 text-blue-600 font-semibold'
+                            : isDark
+                              ? 'hover:bg-[#2a2a2a] text-white'
+                              : 'hover:bg-gray-50 text-gray-800'
                             }`}
                         >
+                          <span>All Areas ({areas.length.toLocaleString()})</span>
+                          {!selectedArea && <Check className="w-3.5 h-3.5 text-blue-500" />}
+                        </button>
+
+                        {areas
+                          .filter(a => a.toLowerCase().includes(areaSearch.toLowerCase()))
+                          .map(a => (
+                            <button
+                              key={a}
+                              type="button"
+                              onClick={() => {
+                                setSelectedArea(a);
+                                setSelectedBuilding('');
+                                setIsAreaOpen(false);
+                                setAreaSearch('');
+                              }}
+                              className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between transition cursor-pointer ${selectedArea === a
+                                ? isDark
+                                  ? 'bg-blue-600/20 text-blue-400 font-semibold'
+                                : 'bg-blue-50 text-blue-600 font-semibold'
+                                : isDark
+                                  ? 'hover:bg-[#2a2a2a] text-[#cccccc] hover:text-white'
+                                  : 'hover:bg-gray-50 text-gray-800'
+                                }`}
+                            >
+                              <span className="truncate pr-2">{a}</span>
+                              {selectedArea === a && <Check className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Custom Styled Building Select Dropdown */}
+                <div ref={buildingDropdownRef} className="relative w-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsBuildingOpen(!isBuildingOpen);
+                      setIsAreaOpen(false);
+                      setIsRoomsOpen(false);
+                    }}
+                    className={`w-full rounded-xl px-3.5 py-2.5 text-sm flex justify-between items-center border transition focus:outline-none focus:border-blue-500 cursor-pointer ${isDark
+                      ? 'bg-[#181818] border-[#3a3a3a] text-white hover:border-[#555555]'
+                      : 'bg-gray-50 border-gray-200 text-gray-900 hover:border-gray-300'
+                      }`}
+                  >
+                    <span className="truncate pr-2">
+                      {buildingsLoading
+                        ? 'Loading buildings...'
+                        : selectedBuilding || `All Buildings (${buildings.length.toLocaleString()})`}
+                    </span>
+                    <ChevronDown className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${isBuildingOpen ? 'rotate-180' : ''} ${isDark ? 'text-[#888888]' : 'text-gray-500'}`} />
+                  </button>
+
+                  {isBuildingOpen && (
+                    <div
+                      className={`absolute top-full left-0 mt-1.5 w-full rounded-xl border shadow-2xl z-50 overflow-hidden ${isDark ? 'bg-[#1e1e1e] border-[#3a3a3a]' : 'bg-white border-gray-200'
+                        }`}
+                    >
+                      {/* Optional Quick Filter input if list is long */}
+                      {buildings.length > 6 && (
+                        <div className={`p-2 border-b ${isDark ? 'border-[#2d2d2d] bg-[#181818]' : 'border-gray-100 bg-gray-50'}`}>
                           <input
-                            type="checkbox"
-                            checked={selectedRooms.includes(room)}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedRooms([...selectedRooms, room]);
-                              } else {
-                                setSelectedRooms(selectedRooms.filter(r => r !== room));
-                              }
-                            }}
-                            className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                            type="text"
+                            placeholder="Filter buildings..."
+                            value={buildingSearch}
+                            onChange={e => setBuildingSearch(e.target.value)}
+                            className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none ${isDark
+                              ? 'bg-[#222222] border-[#333333] text-white placeholder-[#777777] focus:border-blue-500'
+                              : 'bg-white border-gray-200 text-gray-900 placeholder-gray-400 focus:border-blue-500'
+                              }`}
                           />
-                          <span className="truncate">{formatRoomLabel(room)}</span>
-                        </label>
-                      ))
-                    )}
-                  </div>
-                )}
+                        </div>
+                      )}
+
+                      <div className="max-h-60 overflow-y-auto py-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedBuilding('');
+                            setIsBuildingOpen(false);
+                            setBuildingSearch('');
+                          }}
+                          className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between transition cursor-pointer ${!selectedBuilding
+                            ? isDark
+                              ? 'bg-blue-600/20 text-blue-400 font-semibold'
+                              : 'bg-blue-50 text-blue-600 font-semibold'
+                            : isDark
+                              ? 'hover:bg-[#2a2a2a] text-white'
+                              : 'hover:bg-gray-50 text-gray-800'
+                            }`}
+                        >
+                          <span>All Buildings ({buildings.length.toLocaleString()})</span>
+                          {!selectedBuilding && <Check className="w-3.5 h-3.5 text-blue-500" />}
+                        </button>
+
+                        {buildings
+                          .filter(b => b.toLowerCase().includes(buildingSearch.toLowerCase()))
+                          .map(b => (
+                            <button
+                              key={b}
+                              type="button"
+                              onClick={() => {
+                                setSelectedBuilding(b);
+                                setIsBuildingOpen(false);
+                                setBuildingSearch('');
+                              }}
+                              className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between transition cursor-pointer ${selectedBuilding === b
+                                ? isDark
+                                  ? 'bg-blue-600/20 text-blue-400 font-semibold'
+                                  : 'bg-blue-50 text-blue-600 font-semibold'
+                                : isDark
+                                  ? 'hover:bg-[#2a2a2a] text-[#cccccc] hover:text-white'
+                                  : 'hover:bg-gray-50 text-gray-800'
+                                }`}
+                            >
+                              <span className="truncate pr-2">{b}</span>
+                              {selectedBuilding === b && <Check className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Rooms Multi-Select Dropdown */}
+                <div ref={roomsDropdownRef} className="relative w-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRoomsOpen(!isRoomsOpen);
+                      setIsAreaOpen(false);
+                      setIsBuildingOpen(false);
+                    }}
+                    className={`w-full rounded-xl px-3.5 py-2.5 text-sm flex justify-between items-center border transition focus:outline-none focus:border-blue-500 cursor-pointer ${isDark
+                      ? 'bg-[#181818] border-[#3a3a3a] text-white hover:border-[#555555]'
+                      : 'bg-gray-50 border-gray-200 text-gray-900 hover:border-gray-300'
+                      }`}
+                  >
+                    <span className="truncate pr-2">
+                      {roomsLoading
+                        ? 'Loading rooms...'
+                        : selectedRooms.length === 0
+                          ? 'All Rooms'
+                          : selectedRooms.length === 1
+                            ? formatRoomLabel(selectedRooms[0])
+                            : `${selectedRooms.length} Rooms Selected`}
+                    </span>
+                    <ChevronDown className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${isRoomsOpen ? 'rotate-180' : ''} ${isDark ? 'text-[#888888]' : 'text-gray-500'}`} />
+                  </button>
+
+                  {isRoomsOpen && (
+                    <div
+                      className={`absolute top-full left-0 mt-1.5 w-full rounded-xl border shadow-2xl z-50 max-h-60 overflow-y-auto py-1 ${isDark ? 'bg-[#1e1e1e] border-[#3a3a3a]' : 'bg-white border-gray-200'
+                        }`}
+                    >
+                      {roomsLoading ? (
+                        <div className={`px-3 py-3 text-sm text-center ${isDark ? 'text-[#888888]' : 'text-gray-400'}`}>
+                          Loading rooms...
+                        </div>
+                      ) : roomsOptions.length === 0 ? (
+                        <div className={`px-3 py-3 text-sm text-center ${isDark ? 'text-[#888888]' : 'text-gray-400'}`}>
+                          No rooms found
+                        </div>
+                      ) : (
+                        roomsOptions.map(room => (
+                          <label
+                            key={room}
+                            className={`flex items-center gap-2.5 px-3.5 py-2 cursor-pointer text-sm transition ${isDark ? 'hover:bg-[#2a2a2a] text-white' : 'hover:bg-gray-50 text-gray-900'
+                              }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedRooms.includes(room)}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedRooms([...selectedRooms, room]);
+                                } else {
+                                  setSelectedRooms(selectedRooms.filter(r => r !== room));
+                                }
+                              }}
+                              className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                            />
+                            <span className="truncate">{formatRoomLabel(room)}</span>
+                          </label>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-
-              {/* Search Button */}
-              <button
-                type="submit"
-                disabled={loading}
-                title="Search Properties"
-                className="bg-[#89c900] hover:bg-[#7bb700] active:bg-[#6fa500] disabled:opacity-50 text-gray-950 font-bold px-3.5 h-[42px] rounded-xl flex items-center justify-center transition shadow-sm flex-shrink-0 w-full sm:w-11 cursor-pointer"
-              >
-                {loading ? <RefreshCw className="w-5 h-5 animate-spin text-gray-950" /> : <Search className="w-5 h-5 text-gray-950" />}
-              </button>
-
-              {/* Clear button if search is active */}
-              {(searchTerm || selectedArea || selectedBuilding || selectedRooms.length > 0) && (
-                <button
-                  type="button"
-                  onClick={handleClearFilters}
-                  title="Clear all filters"
-                  className={`h-[42px] px-3.5 rounded-xl border transition flex items-center justify-center flex-shrink-0 w-full sm:w-11 cursor-pointer shadow-sm ${isDark
-                    ? 'bg-[#181818] border-[#3a3a3a] text-[#aaaaaa] hover:text-white hover:bg-[#252525] hover:border-[#555555]'
-                    : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-gray-50 hover:border-gray-300'
-                    }`}
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
             </form>
 
             {/* Results & Checkbox Table Card */}
