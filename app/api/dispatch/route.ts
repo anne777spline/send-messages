@@ -82,6 +82,15 @@ export async function POST(request: Request) {
   const uniqueContacts = Array.from(uniqueContactsMap.values());
 
   const leads = uniqueContacts.map((row) => {
+    let cleanPhone = String(row.phone || '').trim().replace(/\D/g, '');
+    if (cleanPhone.startsWith('00')) {
+      cleanPhone = cleanPhone.slice(2);
+    }
+    // Si es formato local EAU (ej. 0588559533) convertir a código de país 971
+    if (cleanPhone.startsWith('05') && cleanPhone.length === 10) {
+      cleanPhone = '971' + cleanPhone.slice(1);
+    }
+
     let message = template || "Good day, I hope you're doing well.";
     message = message
       .replace(/{owner_name}/gi, row.owner_name || '')
@@ -93,7 +102,7 @@ export async function POST(request: Request) {
       .trim();
     return {
       id: row.id,
-      phone: row.phone,
+      phone: cleanPhone,
       owner_name: row.owner_name,
       building_name: row.building_name,
       unit_number: row.unit_number,
