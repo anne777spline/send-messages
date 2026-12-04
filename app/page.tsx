@@ -822,7 +822,27 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Workspace Switcher */}
+            <nav
+              className={`flex items-center p-1 rounded-xl border text-xs font-medium ${isDark ? 'bg-[#222222] border-[#333333]' : 'bg-white/90 border-gray-200 shadow-sm'
+                }`}
+            >
+              <Link
+                href="/"
+                className="px-3 py-1.5 rounded-lg bg-[#89c900] text-gray-950 font-semibold shadow-sm"
+              >
+                Property Outreach
+              </Link>
+              <Link
+                href="/referrals"
+                className={`px-3 py-1.5 rounded-lg transition ${isDark ? 'text-[#aaaaaa] hover:text-white' : 'text-gray-600 hover:text-gray-950'
+                  }`}
+              >
+                Mediator Referrals
+              </Link>
+            </nav>
+
             {/* Theme Toggle Button (Light / Dark) */}
             <button
               onClick={toggleTheme}

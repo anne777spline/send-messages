@@ -1,0 +1,442 @@
+{
+  "name": "Sixtenet - Referral Attribution (Sub-Workflow)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "c1-execute-trigger",
+      "name": "C1: Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst out = [];\n\nfor (const item of items) {\n  const d = item.json || {};\n  const tenantId = typeof d.tenant_id === 'string' ? d.tenant_id.trim() : '';\n  const groupId = typeof d.whatsapp_group_id === 'string' ? d.whatsapp_group_id.trim() : '';\n  const rawJid = typeof d.participant_jid === 'string' ? d.participant_jid.trim() : '';\n  const joinedAt = typeof d.joined_at === 'string' && !Number.isNaN(Date.parse(d.joined_at))\n    ? new Date(d.joined_at).toISOString()\n    : new Date().toISOString();\n\n  const rawWindow = Number(d.correlation_window_seconds ?? 300);\n  const windowSeconds = Number.isFinite(rawWindow)\n    ? Math.min(Math.max(Math.round(rawWindow), 30), 3600)\n    : 300;\n\n  // Normalize JID (lowercase, strip device/sub-agent suffixes like :12@ or .1:2@)\n  const normalizedJid = rawJid.toLowerCase().replace(/(\\.[0-9]+)?(:[0-9]+)?@/, '@');\n\n  // Strict E.164 normalization: NEVER fabricate a phone number from @lid digits\n  let normalizedPhone = null;\n  if (/^[0-9]{7,20}@s\\.whatsapp\\.net$/.test(normalizedJid)) {\n    normalizedPhone = '+' + normalizedJid.split('@')[0];\n  } else if (typeof d.resolved_phone === 'string' && d.resolved_phone.trim()) {\n    let digits = d.resolved_phone.replace(/\\D/g, '');\n    if (digits.startsWith('00')) digits = digits.slice(2);\n    if (digits.startsWith('05') && digits.length === 10) digits = '971' + digits.slice(1);\n    const candidate = digits ? '+' + digits : null;\n\n    // Extra guard: if JID is @lid, reject digits matching the LID numeric portion\n    if (candidate && /^\\+[1-9][0-9]{6,19}$/.test(candidate)) {\n      if (normalizedJid.endsWith('@lid')) {\n        const lidUser = rawJid.toLowerCase().split('@')[0];\n        const lidBaseDigits = lidUser.split(':')[0].split('.')[0].replace(/\\D/g, '');\n        const phoneDigits = candidate.replace(/\\D/g, '');\n        const isFabricated =\n          lidBaseDigits !== '' &&\n          (phoneDigits === lidBaseDigits ||\n            phoneDigits.replace(/^0+/, '') === lidBaseDigits.replace(/^0+/, ''));\n        normalizedPhone = isFabricated ? null : candidate;\n      } else {\n        normalizedPhone = candidate;\n      }\n    }\n  }\n\n  const isValid = Boolean(tenantId && groupId && normalizedJid && groupId.endsWith('@g.us'));\n\n  out.push({\n    json: {\n      is_valid: isValid,\n      p_tenant_id: tenantId,\n      p_whatsapp_group_id: groupId,\n      p_participant_jid: normalizedJid,\n      p_customer_phone: normalizedPhone,\n      p_joined_at: joinedAt,\n      p_window_seconds: windowSeconds,\n      p_raw_payload: d.raw_payload || d\n    }\n  });\n}\n\nreturn out;"
+      },
+      "id": "c2-validate-normalize",
+      "name": "C2: Validate & Normalize E.164",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-valid",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3-is-valid",
+      "name": "C3: Valid Required Fields?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/rpc/attribute_referral_from_join",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_tenant_id: $json.p_tenant_id, p_whatsapp_group_id: $json.p_whatsapp_group_id, p_participant_jid: $json.p_participant_jid, p_customer_phone: $json.p_customer_phone, p_joined_at: $json.p_joined_at, p_window_seconds: $json.p_window_seconds, p_raw_payload: $json.p_raw_payload }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "c4-supabase-rpc",
+      "name": "C4: Supabase RPC attribute_referral_from_join",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "position": [
+        940,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "MATCHED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MATCHED"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "DUPLICATE_CUSTOMER",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "DUPLICATE_CUSTOMER"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "UNMATCHED_NO_SCAN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "UNMATCHED_NO_SCAN"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "UNRESOLVED_LID",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "UNRESOLVED_LID"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c5-switch-outcome",
+      "name": "C5: Switch on Attribution Outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sum-outcome",
+              "name": "outcome",
+              "value": "={{ $json.outcome }}",
+              "type": "string"
+            },
+            {
+              "id": "sum-ref",
+              "name": "referral_id",
+              "value": "={{ $json.referral_id || $json.existing_referral_id || null }}",
+              "type": "string"
+            },
+            {
+              "id": "sum-mediator",
+              "name": "mediator_name",
+              "value": "={{ $json.mediator_name || null }}",
+              "type": "string"
+            },
+            {
+              "id": "sum-phone",
+              "name": "customer_phone_number",
+              "value": "={{ $json.customer_phone_number || null }}",
+              "type": "string"
+            },
+            {
+              "id": "sum-overlap",
+              "name": "concurrent_pending_scans",
+              "value": "={{ $json.concurrent_pending_scans ?? $json.active_pending_scans ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "sum-processed-at",
+              "name": "processed_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c6-audit-summary",
+      "name": "C6: Format Audit Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1480,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err-status",
+              "name": "outcome",
+              "value": "INVALID_PAYLOAD",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3x-invalid",
+      "name": "C3x: Reject Malformed Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        940,
+        420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c7-error-trigger",
+      "name": "C7: Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        440,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err-workflow",
+              "name": "failed_workflow",
+              "value": "={{ $json.workflow?.name || 'Sixtenet - Referral Attribution' }}",
+              "type": "string"
+            },
+            {
+              "id": "err-message",
+              "name": "error_message",
+              "value": "={{ $json.execution?.error?.message || 'Unknown error' }}",
+              "type": "string"
+            },
+            {
+              "id": "err-node",
+              "name": "last_node",
+              "value": "={{ $json.execution?.lastNodeExecuted || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "err-time",
+              "name": "logged_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c7-error-log",
+      "name": "C7a: Capture Error Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        680,
+        560
+      ]
+    }
+  ],
+  "connections": {
+    "C1: Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "C2: Validate & Normalize E.164",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C2: Validate & Normalize E.164": {
+      "main": [
+        [
+          {
+            "node": "C3: Valid Required Fields?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C3: Valid Required Fields?": {
+      "main": [
+        [
+          {
+            "node": "C4: Supabase RPC attribute_referral_from_join",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C3x: Reject Malformed Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C4: Supabase RPC attribute_referral_from_join": {
+      "main": [
+        [
+          {
+            "node": "C5: Switch on Attribution Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C5: Switch on Attribution Outcome": {
+      "main": [
+        [
+          {
+            "node": "C6: Format Audit Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C6: Format Audit Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C6: Format Audit Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C6: Format Audit Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C7: Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "C7a: Capture Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

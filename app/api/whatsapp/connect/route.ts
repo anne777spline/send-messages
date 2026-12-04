@@ -6,8 +6,21 @@ import {
   createInstance,
   fetchInstanceQR,
   deleteInstance,
+  configureInstanceReferralWebhook,
   EvolutionApiError,
 } from '@/lib/evolutionApi';
+
+/**
+ * Sincroniza el webhook de referidos de forma fail-open:
+ * nunca debe bloquear el emparejamiento QR ni el envío masivo existente.
+ */
+async function ensureReferralWebhookSafe(instanceName: string): Promise<void> {
+  try {
+    await configureInstanceReferralWebhook(instanceName);
+  } catch (err) {
+    console.warn(`[whatsapp/connect] Non-blocking referral webhook sync skipped for ${instanceName}:`, err);
+  }
+}
 
 export async function POST() {
   // 1. Autenticar y resolver tenant
@@ -52,6 +65,7 @@ export async function POST() {
         },
         { onConflict: 'tenant_id' }
       );
+      await ensureReferralWebhookSafe(instanceName);
       return NextResponse.json({ status: 'connected', instanceName, _debug: debugInfo });
     }
 
@@ -74,6 +88,7 @@ export async function POST() {
         { onConflict: 'tenant_id' }
       );
 
+      await ensureReferralWebhookSafe(instanceName);
       return NextResponse.json({ status: 'connecting', qrCode: qr, expiresAt, _debug: debugInfo });
     }
 
@@ -101,6 +116,7 @@ export async function POST() {
         { onConflict: 'tenant_id' }
       );
 
+      await ensureReferralWebhookSafe(instanceName);
       return NextResponse.json({ status: 'connecting', qrCode: qr, expiresAt, _debug: debugInfo });
     }
 
@@ -121,6 +137,7 @@ export async function POST() {
       { onConflict: 'tenant_id' }
     );
 
+    await ensureReferralWebhookSafe(instanceName);
     return NextResponse.json({ status: 'connecting', qrCode: qr, expiresAt, _debug: debugInfo });
 
   } catch (e) {
