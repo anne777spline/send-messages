@@ -36,7 +36,10 @@ export default function ReferralSettingsCard({
   );
   const [isActive, setIsActive] = useState<boolean>(settings?.is_active ?? true);
   const [saving, setSaving] = useState<boolean>(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'warning' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (settings) {
@@ -84,84 +87,114 @@ export default function ReferralSettingsCard({
   };
 
   const isConfigured = Boolean(settings?.whatsapp_group_invite_url);
+  const cardSurface = isDark
+    ? 'bg-[#222222] border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+    : 'bg-white border-slate-900/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_20px_-4px_rgba(15,23,42,0.05)]';
+
+  const inputCls = isDark
+    ? 'bg-[#181818] border-white/[0.10] text-white placeholder-[#8a8a8a] hover:border-white/[0.18]'
+    : 'bg-white border-slate-900/[0.10] text-slate-900 placeholder-slate-400 hover:border-slate-900/[0.18] shadow-[0_1px_2px_rgba(15,23,42,0.03)]';
 
   return (
-    <div
-      className={`rounded-3xl border transition-colors ${
-        isDark
-          ? 'bg-[#222222] border-[#333333]'
-          : 'bg-white/95 backdrop-blur-md border-gray-200/90 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.06)]'
-      }`}
-    >
+    <div className={`rounded-2xl border transition-colors ${cardSurface}`}>
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="w-full px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left cursor-pointer"
+        className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left cursor-pointer"
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${
+            className={`w-10 h-10 rounded-[10px] flex items-center justify-center border shrink-0 ${
               isDark
-                ? 'bg-[#181818] border-[#333333] text-[#888888]'
-                : 'bg-gray-50 border-gray-200 text-gray-500'
+                ? 'bg-[#181818] border-white/[0.08] text-[#a3a3a3]'
+                : 'bg-slate-50 border-slate-900/[0.08] text-slate-500'
             }`}
           >
             <Link2 className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className={`text-sm font-semibold ${isDark ? 'text-white' : 'text-gray-950'}`}>
-                Target WhatsApp Group Configuration
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2
+                className={`text-sm font-semibold tracking-[-0.01em] ${
+                  isDark ? 'text-white' : 'text-slate-950'
+                }`}
+              >
+                {settings?.whatsapp_group_name || 'Target WhatsApp Group'}
               </h2>
               {isConfigured && settings?.whatsapp_group_jid ? (
-                <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-[#89c900]/15 text-[#89c900] border border-[#89c900]/30">
+                <span
+                  className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
+                    isDark
+                      ? 'bg-[#89c900]/15 text-[#d8e454] border-[#89c900]/30'
+                      : 'bg-[#89c900]/15 text-[#4b7000] border-[#4b7000]/25'
+                  }`}
+                >
                   Configured
                 </span>
               ) : isConfigured ? (
-                <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-amber-500/10 text-amber-500 border border-amber-500/30">
+                <span
+                  className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
+                    isDark
+                      ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
                   Group JID Pending
                 </span>
               ) : (
-                <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-red-500/10 text-red-500 border border-red-500/30">
+                <span
+                  className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
+                    isDark
+                      ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                      : 'bg-red-50 text-red-700 border-red-200'
+                  }`}
+                >
                   Setup Required
                 </span>
               )}
               <span
-                className={`text-[11px] px-2 py-0.5 rounded-full font-medium border ${
+                className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
                   waStatus === 'connected'
-                    ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
+                    ? isDark
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : isDark
-                    ? 'bg-[#2a2a2a] text-[#888888] border-[#383838]'
-                    : 'bg-gray-100 text-gray-500 border-gray-200'
+                    ? 'bg-white/[0.05] text-[#a3a3a3] border-white/[0.08]'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
                 }`}
               >
                 WhatsApp: {waStatus === 'connected' ? 'Connected' : 'Not Connected'}
               </span>
             </div>
-            <p className={`text-xs truncate mt-0.5 ${isDark ? 'text-[#888888]' : 'text-gray-500'}`}>
-              {settings?.whatsapp_group_name
-                ? `${settings.whatsapp_group_name} • ${Math.round((settings.correlation_window_seconds || 300) / 60)} min attribution window`
+            <p className={`text-xs mt-1 truncate ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
+              {isConfigured
+                ? `${Math.round((settings?.correlation_window_seconds || 300) / 60)} min attribution window · Click to configure`
                 : 'Set the WhatsApp group invite link where scanned QR codes redirect customers.'}
             </p>
           </div>
         </div>
-        <ChevronDown
-          className={`w-4 h-4 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''} ${
-            isDark ? 'text-[#888888]' : 'text-gray-400'
-          }`}
-        />
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          <span className={`text-xs font-medium ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
+            {expanded ? 'Hide' : 'Configure'}
+          </span>
+          <ChevronDown
+            className={`w-4 h-4 transition-transform duration-150 ${expanded ? 'rotate-180' : ''} ${
+              isDark ? 'text-[#a3a3a3]' : 'text-slate-400'
+            }`}
+          />
+        </div>
       </button>
 
       {expanded && (
         <form
           onSubmit={handleSave}
-          className={`px-5 sm:px-6 pb-5 pt-2 border-t space-y-4 ${
-            isDark ? 'border-[#2e2e2e]' : 'border-gray-100'
+          className={`px-6 pb-6 pt-5 border-t space-y-5 ${
+            isDark ? 'border-white/[0.06]' : 'border-slate-900/[0.06]'
           }`}
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-            <div className="md:col-span-6 space-y-1.5">
-              <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
+            <div className="md:col-span-6 space-y-2">
+              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
                 WhatsApp Group Invite Link <span className="text-red-500">*</span>
               </label>
               <input
@@ -170,34 +203,26 @@ export default function ReferralSettingsCard({
                 placeholder="https://chat.whatsapp.com/..."
                 value={inviteUrl}
                 onChange={(e) => setInviteUrl(e.target.value)}
-                className={`w-full rounded-xl px-3.5 py-2.5 text-sm border focus:outline-none focus:border-blue-500 ${
-                  isDark
-                    ? 'bg-[#181818] border-[#333333] text-white placeholder-[#666666]'
-                    : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-                }`}
+                className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
               />
             </div>
 
-            <div className="md:col-span-3 space-y-1.5">
-              <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
+            <div className="md:col-span-3 space-y-2">
+              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
                 Group JID (Optional override)
               </label>
               <input
                 type="text"
-                placeholder="120363...@g.us (auto-resolved)"
+                placeholder="120363...@g.us"
                 value={groupJid}
                 onChange={(e) => setGroupJid(e.target.value)}
-                className={`w-full rounded-xl px-3.5 py-2.5 text-sm font-mono border focus:outline-none focus:border-blue-500 ${
-                  isDark
-                    ? 'bg-[#181818] border-[#333333] text-white placeholder-[#666666]'
-                    : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-                }`}
+                className={`w-full h-10 rounded-[10px] px-3.5 text-sm font-mono border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
               />
             </div>
 
-            <div className="md:col-span-3 space-y-1.5">
-              <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
-                Correlation Window (seconds)
+            <div className="md:col-span-3 space-y-2">
+              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
+                Correlation Window (sec)
               </label>
               <input
                 type="number"
@@ -205,42 +230,34 @@ export default function ReferralSettingsCard({
                 max={3600}
                 value={windowSeconds}
                 onChange={(e) => setWindowSeconds(Number(e.target.value))}
-                className={`w-full rounded-xl px-3.5 py-2.5 text-sm border focus:outline-none focus:border-blue-500 ${
-                  isDark
-                    ? 'bg-[#181818] border-[#333333] text-white'
-                    : 'bg-gray-50 border-gray-200 text-gray-900'
-                }`}
+                className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            <div className="md:col-span-6 space-y-1.5">
-              <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+            <div className="md:col-span-6 space-y-2">
+              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
                 Group Display Name (Optional)
               </label>
               <input
                 type="text"
-                placeholder="e.g. Dubai Rentals & Off-Plan Listings"
+                placeholder="e.g. Properties for Buy/Rent Dubai"
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
-                className={`w-full rounded-xl px-3.5 py-2 text-sm border focus:outline-none focus:border-blue-500 ${
-                  isDark
-                    ? 'bg-[#181818] border-[#333333] text-white placeholder-[#666666]'
-                    : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-                }`}
+                className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
               />
             </div>
 
-            <div className="md:col-span-6 flex flex-wrap items-center justify-between gap-3 pt-2 md:pt-5">
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
+            <div className="md:col-span-6 flex flex-wrap items-center justify-between gap-4 pt-1">
+              <label className="flex items-center gap-2.5 text-sm cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
-                  className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-0 cursor-pointer"
+                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer"
                 />
-                <span className={isDark ? 'text-[#cccccc]' : 'text-gray-700'}>
+                <span className={isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}>
                   Active attribution tracking
                 </span>
               </label>
@@ -248,32 +265,39 @@ export default function ReferralSettingsCard({
               <button
                 type="submit"
                 disabled={saving}
-                className="bg-[#89c900] hover:bg-[#7bb700] active:bg-[#6fa500] disabled:opacity-50 text-gray-950 font-semibold px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 transition cursor-pointer shadow-sm"
+                className="h-10 bg-[#89c900] hover:bg-[#7bb700] active:scale-[0.99] disabled:opacity-50 text-[#0a0a0a] font-semibold px-5 rounded-[10px] text-sm flex items-center gap-2 transition cursor-pointer"
               >
-                {saving && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                {saving && <RefreshCw className="w-4 h-4 animate-spin" />}
                 <span>{saving ? 'Saving...' : 'Save Group Settings'}</span>
               </button>
             </div>
           </div>
 
-          <p className={`text-[11px] leading-relaxed ${isDark ? 'text-[#777777]' : 'text-gray-500'}`}>
+          <p className={`text-xs leading-relaxed ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
             Requirements: Use a standard WhatsApp group where your connected number is a{' '}
-            <strong>Group Admin</strong> and <strong>Approve New Participants</strong> is turned{' '}
-            <strong>OFF</strong>.
+            <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>Group Admin</strong> and{' '}
+            <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>
+              Approve New Participants
+            </strong>{' '}
+            is turned <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>OFF</strong>.
             {!webhookEnvConfigured &&
-              ' Note: N8N_GROUP_JOIN_WEBHOOK_URL is not yet configured in this environment.'}
+              ' Note: N8N_GROUP_JOIN_WEBHOOK_URL is not configured in this environment.'}
           </p>
 
           {message && (
             <div
-              className={`p-3 rounded-xl text-xs border flex items-start gap-2 ${
+              className={`p-3.5 rounded-xl text-sm border flex items-start gap-2.5 ${
                 message.type === 'success'
                   ? isDark
-                    ? 'bg-[#1b2a1e] border-[#2e5235] text-[#7ce090]'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                     : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : message.type === 'warning'
-                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-500'
-                  : 'bg-red-500/10 border-red-500/30 text-red-500'
+                  ? isDark
+                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                  : isDark
+                  ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                  : 'bg-red-50 border-red-200 text-red-700'
               }`}
             >
               {message.type === 'success' ? (

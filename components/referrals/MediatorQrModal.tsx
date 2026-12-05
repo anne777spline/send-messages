@@ -30,38 +30,42 @@ export default function MediatorQrModal({ mediator, isDark, onClose }: MediatorQ
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
       <div
-        className={`w-full max-w-sm rounded-3xl p-6 border shadow-2xl space-y-5 ${
+        className={`w-full max-w-sm rounded-2xl p-6 border space-y-5 ${
           isDark
-            ? 'bg-[#222222] border-[#333333] text-[#e1e1e1]'
-            : 'bg-white border-gray-200 text-gray-900'
+            ? 'bg-[#222222] border-white/[0.10] text-[#e5e5e5] shadow-[0_24px_64px_rgba(0,0,0,0.55)]'
+            : 'bg-white border-slate-900/[0.08] text-slate-900 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.18)]'
         }`}
       >
         <div className="flex items-start justify-between">
           <div>
-            <h2 className={`text-lg font-semibold ${isDark ? 'text-white' : 'text-gray-950'}`}>
+            <h2
+              className={`text-lg font-semibold tracking-[-0.015em] ${
+                isDark ? 'text-white' : 'text-slate-950'
+              }`}
+            >
               Permanent Referral QR
             </h2>
-            <p className={`text-xs mt-0.5 ${isDark ? 'text-[#888888]' : 'text-gray-500'}`}>
-              The mediator can screenshot and reuse this QR indefinitely.
+            <p className={`text-xs mt-1 ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
+              Screenshot and reuse indefinitely. Never expires.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className={`p-1.5 rounded-xl transition cursor-pointer ${
+            className={`w-9 h-9 rounded-[10px] flex items-center justify-center transition cursor-pointer ${
               isDark
-                ? 'text-[#888888] hover:text-white hover:bg-[#2a2a2a]'
-                : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100'
+                ? 'text-[#a3a3a3] hover:text-white hover:bg-white/[0.06]'
+                : 'text-slate-400 hover:text-slate-900 hover:bg-slate-900/[0.04]'
             }`}
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* High-contrast screenshot-ready white card */}
-        <div className="bg-white rounded-2xl p-5 border border-gray-200 flex flex-col items-center text-center space-y-3 shadow-inner">
+        <div className="bg-white rounded-xl p-5 border border-slate-900/[0.08] flex flex-col items-center text-center space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={qrImgUrl}
@@ -69,52 +73,56 @@ export default function MediatorQrModal({ mediator, isDark, onClose }: MediatorQ
             className="w-56 h-56 object-contain"
           />
           <div className="space-y-0.5">
-            <p className="text-sm font-bold text-gray-950">{mediator.name}</p>
+            <p className="text-sm font-semibold text-slate-950">{mediator.name}</p>
             {mediator.building_label && (
-              <p className="text-xs text-gray-500">{mediator.building_label}</p>
+              <p className="text-xs text-slate-600">{mediator.building_label}</p>
             )}
           </div>
         </div>
 
         <div
-          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${
+          className={`flex items-center justify-between gap-2 px-3.5 h-10 rounded-[10px] border text-xs ${
             isDark
-              ? 'bg-[#181818] border-[#333333] text-[#aaaaaa]'
-              : 'bg-gray-50 border-gray-200 text-gray-600'
+              ? 'bg-[#181818] border-white/[0.10] text-[#d4d4d4]'
+              : 'bg-slate-50 border-slate-900/[0.08] text-slate-700'
           }`}
         >
           <span className="font-mono truncate">{mediator.qr_url}</span>
           <button
             type="button"
             onClick={handleCopy}
-            className={`p-1.5 rounded-lg shrink-0 transition cursor-pointer ${
-              isDark ? 'hover:bg-[#2a2a2a] text-white' : 'hover:bg-gray-200 text-gray-800'
+            className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center transition cursor-pointer ${
+              isDark ? 'hover:bg-white/[0.08] text-white' : 'hover:bg-slate-200/70 text-slate-800'
             }`}
             title="Copy QR URL"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? (
+              <Check className="w-4 h-4 text-emerald-500" />
+            ) : (
+              <Copy className="w-4 h-4" />
+            )}
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-3">
           <a
             href={qrDownloadUrl}
-            className="bg-[#89c900] hover:bg-[#7bb700] text-gray-950 font-semibold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-sm"
+            className="h-10 bg-[#89c900] hover:bg-[#7bb700] active:scale-[0.99] text-[#0a0a0a] font-semibold px-3 rounded-[10px] text-sm flex items-center justify-center gap-2 transition"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download PNG</span>
+            <Download className="w-4 h-4" />
+            <span>Download</span>
           </a>
           <a
             href={waShareUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={`font-medium py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border transition ${
+            className={`h-10 font-medium px-3 rounded-[10px] text-sm flex items-center justify-center gap-2 border transition ${
               isDark
-                ? 'bg-[#2a2a2a] hover:bg-[#333333] border-[#3a3a3a] text-white'
-                : 'bg-gray-900 hover:bg-black border-transparent text-white'
+                ? 'bg-[#2a2a2a] hover:bg-[#333333] border-white/[0.10] text-white'
+                : 'bg-slate-900 hover:bg-black border-transparent text-white'
             }`}
           >
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-4 h-4" />
             <span>WhatsApp</span>
           </a>
         </div>

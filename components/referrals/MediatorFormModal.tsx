@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { X, RefreshCw, AlertCircle } from 'lucide-react';
+import CustomSelect from '@/components/ui/CustomSelect';
 
 export interface MediatorItem {
   id: string;
@@ -99,46 +100,54 @@ export default function MediatorFormModal({
     }
   };
 
+  const inputCls = isDark
+    ? 'bg-[#181818] border-white/[0.10] text-white placeholder-[#8a8a8a] hover:border-white/[0.18]'
+    : 'bg-white border-slate-900/[0.10] text-slate-900 placeholder-slate-400 hover:border-slate-900/[0.18] shadow-[0_1px_2px_rgba(15,23,42,0.03)]';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
       <div
-        className={`w-full max-w-md rounded-3xl p-6 border shadow-2xl space-y-5 ${
+        className={`w-full max-w-md rounded-2xl p-6 border space-y-6 ${
           isDark
-            ? 'bg-[#222222] border-[#333333] text-[#e1e1e1]'
-            : 'bg-white border-gray-200 text-gray-900'
+            ? 'bg-[#222222] border-white/[0.10] text-[#e5e5e5] shadow-[0_24px_64px_rgba(0,0,0,0.55)]'
+            : 'bg-white border-slate-900/[0.08] text-slate-900 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.18)]'
         }`}
       >
         <div
-          className={`flex items-center justify-between pb-3 border-b ${
-            isDark ? 'border-[#2e2e2e]' : 'border-gray-100'
+          className={`flex items-start justify-between pb-4 border-b ${
+            isDark ? 'border-white/[0.06]' : 'border-slate-900/[0.06]'
           }`}
         >
           <div>
-            <h2 className={`text-lg font-semibold ${isDark ? 'text-white' : 'text-gray-950'}`}>
+            <h2
+              className={`text-lg font-semibold tracking-[-0.015em] ${
+                isDark ? 'text-white' : 'text-slate-950'
+              }`}
+            >
               {isEditing ? 'Edit Mediator' : 'Register Mediator'}
             </h2>
-            <p className={`text-xs mt-0.5 ${isDark ? 'text-[#888888]' : 'text-gray-500'}`}>
+            <p className={`text-xs mt-1 ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
               {isEditing
-                ? 'Updating details preserves the mediator permanent QR code.'
+                ? 'Updating details preserves the permanent QR code.'
                 : 'A permanent QR code will be generated automatically.'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className={`p-1.5 rounded-xl transition cursor-pointer ${
+            className={`w-9 h-9 rounded-[10px] flex items-center justify-center transition cursor-pointer ${
               isDark
-                ? 'text-[#888888] hover:text-white hover:bg-[#2a2a2a]'
-                : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100'
+                ? 'text-[#a3a3a3] hover:text-white hover:bg-white/[0.06]'
+                : 'text-slate-400 hover:text-slate-900 hover:bg-slate-900/[0.04]'
             }`}
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
+            <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
               Full Name <span className="text-red-500">*</span>
             </label>
             <input
@@ -148,16 +157,12 @@ export default function MediatorFormModal({
               placeholder="e.g. Tariq Mahmood"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className={`w-full rounded-xl px-3.5 py-2.5 text-sm border focus:outline-none focus:border-blue-500 ${
-                isDark
-                  ? 'bg-[#181818] border-[#333333] text-white placeholder-[#666666]'
-                  : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-              }`}
+              className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
+            <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
               Phone Number <span className="text-red-500">*</span>
             </label>
             <input
@@ -166,16 +171,12 @@ export default function MediatorFormModal({
               placeholder="e.g. +971501234567 or 0501234567"
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
-              className={`w-full rounded-xl px-3.5 py-2.5 text-sm font-mono border focus:outline-none focus:border-blue-500 ${
-                isDark
-                  ? 'bg-[#181818] border-[#333333] text-white placeholder-[#666666]'
-                  : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-              }`}
+              className={`w-full h-10 rounded-[10px] px-3.5 text-sm font-mono border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
+            <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
               Building / Tower (Optional)
             </label>
             <input
@@ -183,36 +184,29 @@ export default function MediatorFormModal({
               placeholder="e.g. Binghatti Emerald"
               value={buildingLabel}
               onChange={(e) => setBuildingLabel(e.target.value)}
-              className={`w-full rounded-xl px-3.5 py-2.5 text-sm border focus:outline-none focus:border-blue-500 ${
-                isDark
-                  ? 'bg-[#181818] border-[#333333] text-white placeholder-[#666666]'
-                  : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-              }`}
+              className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
             />
           </div>
 
           {isEditing && (
             <div className="space-y-1.5">
-              <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
+              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
                 Status
               </label>
-              <select
+              <CustomSelect
                 value={status}
-                onChange={(e) => setStatus(e.target.value as 'ACTIVE' | 'INACTIVE')}
-                className={`w-full rounded-xl px-3.5 py-2.5 text-sm border focus:outline-none focus:border-blue-500 ${
-                  isDark
-                    ? 'bg-[#181818] border-[#333333] text-white'
-                    : 'bg-gray-50 border-gray-200 text-gray-900'
-                }`}
-              >
-                <option value="ACTIVE">Active (Attributes Referrals)</option>
-                <option value="INACTIVE">Inactive (Redirects Only, No Attribution)</option>
-              </select>
+                onChange={(v) => setStatus(v as 'ACTIVE' | 'INACTIVE')}
+                isDark={isDark}
+                options={[
+                  { value: 'ACTIVE', label: 'Active (Attributes Referrals)' },
+                  { value: 'INACTIVE', label: 'Inactive (Redirects Only)' },
+                ]}
+              />
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label className={`block text-xs font-medium ${isDark ? 'text-[#cccccc]' : 'text-gray-700'}`}>
+            <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
               Notes (Optional)
             </label>
             <textarea
@@ -220,30 +214,32 @@ export default function MediatorFormModal({
               placeholder="Shift hours, commission agreement, or tower gate..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className={`w-full rounded-xl px-3.5 py-2 text-sm border focus:outline-none focus:border-blue-500 resize-none ${
-                isDark
-                  ? 'bg-[#181818] border-[#333333] text-white placeholder-[#666666]'
-                  : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-              }`}
+              className={`w-full rounded-[10px] px-3.5 py-2.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 resize-none transition ${inputCls}`}
             />
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-500 flex items-start gap-2">
+            <div
+              className={`p-3.5 rounded-xl text-sm border flex items-start gap-2 ${
+                isDark
+                  ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                  : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 pt-2">
+          <div className="flex items-center justify-end gap-3 pt-2">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className={`px-4 py-2.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+              className={`h-10 px-4 rounded-[10px] text-sm font-medium border transition cursor-pointer ${
                 isDark
-                  ? 'bg-[#2a2a2a] hover:bg-[#333333] border-[#3a3a3a] text-[#cccccc]'
-                  : 'bg-white hover:bg-gray-50 border-gray-300 text-gray-700'
+                  ? 'bg-[#2a2a2a] hover:bg-[#333333] border-white/[0.10] text-[#e5e5e5]'
+                  : 'bg-white hover:bg-slate-50 border-slate-900/[0.12] text-slate-700'
               }`}
             >
               Cancel
@@ -251,9 +247,9 @@ export default function MediatorFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="bg-[#89c900] hover:bg-[#7bb700] active:bg-[#6fa500] disabled:opacity-50 text-gray-950 font-semibold px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 transition cursor-pointer shadow-sm"
+              className="h-10 bg-[#89c900] hover:bg-[#7bb700] active:scale-[0.99] disabled:opacity-50 text-[#0a0a0a] font-semibold px-5 rounded-[10px] text-sm flex items-center gap-2 transition cursor-pointer"
             >
-              {saving && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+              {saving && <RefreshCw className="w-4 h-4 animate-spin" />}
               <span>{isEditing ? 'Save Changes' : 'Create & Generate QR'}</span>
             </button>
           </div>
