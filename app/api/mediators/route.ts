@@ -3,7 +3,19 @@ import { z } from 'zod';
 import { getAuthenticatedTenant, isAuthError } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabaseServer';
 import { normalizePhoneE164 } from '@/lib/phone';
-import { buildMediatorQrUrl, generateQrToken } from '@/lib/qr';
+import {
+  buildMediatorPortalUrl,
+  buildMediatorQrUrl,
+  buildMediatorWelcomeMessage,
+  generatePortalToken,
+  generateQrToken,
+} from '@/lib/qr';
+import { sendWhatsAppText } from '@/lib/evolutionApi';
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+  Pragma: 'no-cache',
+};
 
 const createMediatorSchema = z.object({
   name: z.string().trim().min(2, 'Mediator name must be at least 2 characters').max(120),
@@ -17,8 +29,10 @@ export async function GET(request: Request) {
   try {
     tenant = await getAuthenticatedTenant();
   } catch (e) {
-    if (isAuthError(e)) return NextResponse.json({ error: e.message }, { status: e.status });
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (isAuthError(e)) {
+      return NextResponse.json({ error: e.message }, { status: e.status, headers: NO_STORE_HEADERS });
+    }
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   const { searchParams } = new URL(request.url);
@@ -29,7 +43,7 @@ export async function GET(request: Request) {
 
   let query = admin
     .from('mediators')
-    .select('id, name, phone_number, building_label, notes, qr_token, status, created_at, updated_at')
+    .select('id, name, phone_number, building_label, notes, qr_token, portal_token, status, created_at, updated_at')
     .eq('tenant_id', tenant.tenantId)
     .order('created_at', { ascending: false });
 
@@ -39,12 +53,12 @@ export async function GET(request: Request) {
 
   const { data: mediators, error } = await query;
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
   }
 
   const list = mediators || [];
   if (list.length === 0) {
-    return NextResponse.json({ success: true, mediators: [] });
+    return NextResponse.json({ success: true, mediators: [] }, { headers: NO_STORE_HEADERS });
   }
 
   const [{ data: scans }, { data: referrals }] = await Promise.all([
@@ -107,6 +121,7 @@ export async function GET(request: Request) {
       return {
         ...m,
         qr_url: buildMediatorQrUrl(m.qr_token),
+        portal_url: m.portal_token ? buildMediatorPortalUrl(m.portal_token) : null,
         ...st,
         conversion_rate: conversionRate,
       };
@@ -120,7 +135,7 @@ export async function GET(request: Request) {
       );
     });
 
-  return NextResponse.json({ success: true, mediators: enriched });
+  return NextResponse.json({ success: true, mediators: enriched }, { headers: NO_STORE_HEADERS });
 }
 
 export async function POST(request: Request) {
@@ -128,22 +143,24 @@ export async function POST(request: Request) {
   try {
     tenant = await getAuthenticatedTenant();
   } catch (e) {
-    if (isAuthError(e)) return NextResponse.json({ error: e.message }, { status: e.status });
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (isAuthError(e)) {
+      return NextResponse.json({ error: e.message }, { status: e.status, headers: NO_STORE_HEADERS });
+    }
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400, headers: NO_STORE_HEADERS });
   }
 
   const parsed = createMediatorSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || 'Invalid mediator payload' },
-      { status: 400 }
+      { status: 400, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -151,12 +168,16 @@ export async function POST(request: Request) {
   if (!normalizedPhone) {
     return NextResponse.json(
       { error: 'Please enter a valid phone number (e.g. +971501234567 or 0501234567).' },
-      { status: 400 }
+      { status: 400, headers: NO_STORE_HEADERS }
     );
   }
 
   const admin = createServerSupabase();
   const qrToken = generateQrToken(22);
+  let portalToken = generatePortalToken(24);
+  if (portalToken === qrToken) {
+    portalToken = generatePortalToken(24);
+  }
 
   const { data: created, error } = await admin
     .from('mediators')
@@ -167,27 +188,61 @@ export async function POST(request: Request) {
       building_label: parsed.data.building_label || null,
       notes: parsed.data.notes || null,
       qr_token: qrToken,
+      portal_token: portalToken,
       status: 'ACTIVE',
     })
-    .select('id, name, phone_number, building_label, notes, qr_token, status, created_at, updated_at')
+    .select('id, name, phone_number, building_label, notes, qr_token, portal_token, status, created_at, updated_at')
     .single();
 
   if (error) {
     if (error.code === '23505') {
       return NextResponse.json(
         { error: 'A mediator with this phone number is already registered.' },
-        { status: 409 }
+        { status: 409, headers: NO_STORE_HEADERS }
       );
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
+  }
+
+  const portalUrl = buildMediatorPortalUrl(created.portal_token);
+
+  // Fail-open welcome WhatsApp message via the tenant's own connected instance
+  let welcomeMessageSent = false;
+  let welcomeMessageWarning: string | null = null;
+
+  try {
+    const { data: waInstance } = await admin
+      .from('tenant_whatsapp_instances')
+      .select('instance_name, status')
+      .eq('tenant_id', tenant.tenantId)
+      .maybeSingle();
+
+    if (waInstance?.instance_name && waInstance.status === 'connected') {
+      await sendWhatsAppText(
+        waInstance.instance_name,
+        created.phone_number,
+        buildMediatorWelcomeMessage(created.name, portalUrl)
+      );
+      welcomeMessageSent = true;
+    } else {
+      welcomeMessageWarning =
+        'Mediator created, but WhatsApp is not connected. You can send their portal link later from the mediator card.';
+    }
+  } catch (err: any) {
+    console.warn('[mediators] Non-blocking welcome WhatsApp failed:', err?.message || err);
+    welcomeMessageWarning =
+      'Mediator created, but the WhatsApp welcome message could not be delivered. You can resend the portal link from the mediator card.';
   }
 
   return NextResponse.json(
     {
       success: true,
+      welcome_message_sent: welcomeMessageSent,
+      welcome_message_warning: welcomeMessageWarning,
       mediator: {
         ...created,
         qr_url: buildMediatorQrUrl(created.qr_token),
+        portal_url: portalUrl,
         total_scans: 0,
         inactive_scans: 0,
         confirmed_referrals: 0,
@@ -196,6 +251,6 @@ export async function POST(request: Request) {
         last_referral_at: null,
       },
     },
-    { status: 201 }
+    { status: 201, headers: NO_STORE_HEADERS }
   );
 }

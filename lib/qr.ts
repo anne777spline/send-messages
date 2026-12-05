@@ -4,13 +4,22 @@ import QRCode from 'qrcode';
 export const CANONICAL_QR_BASE_URL = 'https://brokerassistant.sixtenet.com';
 
 const BASE62_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const REF_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const QR_TOKEN_REGEX = /^[A-Za-z0-9_-]{8,32}$/;
+const PORTAL_TOKEN_REGEX = /^[A-Za-z0-9_-]{16,32}$/;
 
 /**
  * Validates that a token conforms to the expected URL-safe permanent QR token format.
  */
 export function isValidQrToken(token: unknown): token is string {
   return typeof token === 'string' && QR_TOKEN_REGEX.test(token);
+}
+
+/**
+ * Validates that a mediator portal_token conforms to the expected private credential format.
+ */
+export function isValidPortalToken(token: unknown): token is string {
+  return typeof token === 'string' && PORTAL_TOKEN_REGEX.test(token);
 }
 
 /**
@@ -24,6 +33,28 @@ export function generateQrToken(length: number = 22): string {
     token += BASE62_ALPHABET[bytes[i] % 62];
   }
   return token;
+}
+
+/**
+ * Generates a cryptographically strong, independent 24-character Base62 portal credential
+ * (~143 bits of entropy) for passwordless mediator PWA access.
+ */
+export function generatePortalToken(length: number = 24): string {
+  return generateQrToken(length);
+}
+
+/**
+ * Generates a cryptographically strong Direct Chat referral code of at least 8 characters
+ * using an unambiguous uppercase alphanumeric alphabet (~40 bits of entropy for 8 chars).
+ */
+export function generateDirectChatRefCode(length: number = 8): string {
+  const safeLen = Math.max(8, Math.min(16, length));
+  const bytes = crypto.randomBytes(safeLen);
+  let code = '';
+  for (let i = 0; i < safeLen; i++) {
+    code += REF_CODE_ALPHABET[bytes[i] % REF_CODE_ALPHABET.length];
+  }
+  return code;
 }
 
 /**
@@ -62,6 +93,31 @@ export function buildMediatorQrUrl(qrToken: string): string {
     throw new Error('Invalid mediator qr_token format');
   }
   return `${getQrPublicBaseUrl()}/qr/${qrToken}`;
+}
+
+/**
+ * Builds the private passwordless mediator PWA portal URL:
+ * https://brokerassistant.sixtenet.com/m/{portal_token}
+ */
+export function buildMediatorPortalUrl(portalToken: string): string {
+  if (!isValidPortalToken(portalToken)) {
+    throw new Error('Invalid mediator portal_token format');
+  }
+  return `${getQrPublicBaseUrl()}/m/${portalToken}`;
+}
+
+/**
+ * Builds the English WhatsApp welcome message sent to a mediator with their personal PWA portal URL.
+ */
+export function buildMediatorWelcomeMessage(mediatorName: string, portalUrl: string): string {
+  return [
+    `Hello ${mediatorName},`,
+    '',
+    'Your personal Referral Portal is ready. Open the link below to show your permanent QR code to clients and track your confirmed referrals:',
+    portalUrl,
+    '',
+    'Tip: Tap "Install App" (Android) or Share -> "Add to Home Screen" (iPhone) so you always have it on your home screen.',
+  ].join('\n');
 }
 
 /**

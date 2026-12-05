@@ -18,9 +18,13 @@ import {
   ExternalLink,
   Save,
   X,
+  Send,
+  RotateCcw,
+  Link as LinkIcon,
 } from 'lucide-react';
 import { createClientBrowser } from '@/lib/supabaseBrowser';
 import CustomSelect from '@/components/ui/CustomSelect';
+import { InstallAppPrompt } from '@/components/pwa/InstallAppPrompt';
 import ReferralSettingsCard, {
   type ReferralSettingsData,
 } from '@/components/referrals/ReferralSettingsCard';
@@ -39,10 +43,12 @@ interface ReferralSummary {
   overlap_referrals_count: number;
   unresolved_lid_count: number;
   unresolved_lid_with_active_scan_count: number;
+  pending_review_count?: number;
 }
 
 interface ReferralRow {
   id: string;
+  channel?: 'GROUP' | 'DIRECT_CHAT';
   mediator_id: string;
   mediator_name: string;
   mediator_phone: string | null;
@@ -57,10 +63,18 @@ interface ReferralRow {
 
 interface DiagnosticEventRow {
   id: string;
+  channel?: 'GROUP' | 'DIRECT_CHAT';
   participant_jid: string;
   resolved_phone_number: string | null;
   joined_at: string;
-  resolution_outcome: 'UNRESOLVED_LID' | 'UNMATCHED_NO_SCAN';
+  resolution_outcome:
+    | 'UNRESOLVED_LID'
+    | 'UNMATCHED_NO_SCAN'
+    | 'PROVISIONAL_SINGLE_SCAN'
+    | 'AMBIGUOUS_MULTIPLE_SCANS';
+  review_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'DISMISSED';
+  candidate_mediator_id?: string | null;
+  message_excerpt?: string | null;
   active_pending_scans: number;
   candidate_mediators: Array<{
     mediator_id: string;
@@ -105,11 +119,15 @@ export default function ReferralsPage() {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<ReferralSettingsData | null>(null);
   const [waStatus, setWaStatus] = useState<string>('not_created');
+  const [liveConnected, setLiveConnected] = useState<boolean>(false);
+  const [connectedWhatsappPhone, setConnectedWhatsappPhone] = useState<string | null>(null);
   const [webhookEnvConfigured, setWebhookEnvConfigured] = useState<boolean>(false);
 
   const [mediators, setMediators] = useState<MediatorItem[]>([]);
   const [mediatorSearch, setMediatorSearch] = useState('');
   const [mediatorStatusFilter, setMediatorStatusFilter] = useState<string>('ALL');
+  const [portalBusyId, setPortalBusyId] = useState<string | null>(null);
+  const [actionToast, setActionToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [summary, setSummary] = useState<ReferralSummary>({
     total_mediators: 0,
@@ -121,9 +139,12 @@ export default function ReferralsPage() {
     overlap_referrals_count: 0,
     unresolved_lid_count: 0,
     unresolved_lid_with_active_scan_count: 0,
+    pending_review_count: 0,
   });
   const [referrals, setReferrals] = useState<ReferralRow[]>([]);
   const [diagnostics, setDiagnostics] = useState<DiagnosticEventRow[]>([]);
+  const [reviewSelections, setReviewSelections] = useState<Record<string, string>>({});
+  const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
   const [activityTab, setActivityTab] = useState<'referrals' | 'diagnostics'>('referrals');
   const [refMediatorFilter, setRefMediatorFilter] = useState('');
   const [refStatusFilter, setRefStatusFilter] = useState('');
@@ -189,6 +210,8 @@ export default function ReferralsPage() {
         const sData = await settingsRes.json();
         setSettings(sData.settings || null);
         setWaStatus(sData.whatsapp?.status || 'not_created');
+        setLiveConnected(Boolean(sData.whatsapp?.live_connected));
+        setConnectedWhatsappPhone(sData.whatsapp?.connected_phone || null);
         setWebhookEnvConfigured(Boolean(sData.webhookEnvConfigured));
       }
       if (mediatorsRes.ok) {
@@ -223,6 +246,115 @@ export default function ReferralsPage() {
     navigator.clipboard.writeText(val);
     setCopiedValue(val);
     setTimeout(() => setCopiedValue(null), 1800);
+  };
+
+  const showToast = (type: 'success' | 'error', text: string) => {
+    setActionToast({ type, text });
+    setTimeout(() => setActionToast(null), 4000);
+  };
+
+  const handlePortalAction = async (
+    mediator: MediatorItem,
+    action: 'resend' | 'regenerate'
+  ) => {
+    if (action === 'regenerate') {
+      const ok = window.confirm(
+        `Regenerate portal link for ${mediator.name}? Their previous portal link will stop working immediately.`
+      );
+      if (!ok) return;
+    }
+
+    setPortalBusyId(mediator.id);
+    try {
+      const res = await fetch(`/api/mediators/${mediator.id}/portal-token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          send_whatsapp: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast('error', data.error || 'Could not update mediator portal link.');
+        return;
+      }
+
+      setMediators((prev) =>
+        prev.map((m) =>
+          m.id === mediator.id
+            ? { ...m, portal_token: data.portal_token, portal_url: data.portal_url }
+            : m
+        )
+      );
+
+      if (action === 'regenerate') {
+        showToast(
+          'success',
+          data.whatsapp_sent
+            ? `Portal link regenerated and sent via WhatsApp to ${mediator.name}.`
+            : `Portal link regenerated. ${data.whatsapp_warning || 'Copy and share it manually.'}`
+        );
+      } else {
+        showToast(
+          data.whatsapp_sent ? 'success' : 'error',
+          data.whatsapp_sent
+            ? `Portal link sent via WhatsApp to ${mediator.name}.`
+            : data.whatsapp_warning || 'Could not send WhatsApp message.'
+        );
+      }
+    } catch {
+      showToast('error', 'Network error while updating portal link.');
+    } finally {
+      setPortalBusyId(null);
+    }
+  };
+
+  const handleResolveReview = async (
+    ev: DiagnosticEventRow,
+    action: 'APPROVE' | 'DISMISS'
+  ) => {
+    const selectedMediatorId =
+      action === 'APPROVE'
+        ? reviewSelections[ev.id] ||
+          ev.candidate_mediator_id ||
+          (ev.candidate_mediators.length === 1 ? ev.candidate_mediators[0].mediator_id : '')
+        : null;
+
+    if (action === 'APPROVE' && !selectedMediatorId) {
+      showToast('error', 'Please select a mediator before confirming this referral.');
+      return;
+    }
+
+    setReviewBusyId(ev.id);
+    try {
+      const res = await fetch(`/api/referrals/review/${ev.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          mediator_id: selectedMediatorId || null,
+          notify_mediator: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast('error', data.error || 'Could not resolve review item.');
+        return;
+      }
+
+      showToast(
+        'success',
+        action === 'APPROVE'
+          ? 'Referral confirmed and attributed.'
+          : 'Review item dismissed.'
+      );
+      await loadAll();
+    } catch {
+      showToast('error', 'Network error while resolving review item.');
+    } finally {
+      setReviewBusyId(null);
+    }
   };
 
   const handleUpdateReferral = async (
@@ -385,6 +517,8 @@ export default function ReferralsPage() {
               </Link>
             </nav>
 
+            <InstallAppPrompt variant="compact" darkMode={isDark} />
+
             <button
               onClick={toggleTheme}
               type="button"
@@ -518,10 +652,62 @@ export default function ReferralsPage() {
           </div>
         )}
 
-        {/* Target WhatsApp Group Settings */}
+        {actionToast && (
+          <div
+            className={`rounded-2xl px-5 py-3.5 border text-sm flex items-center justify-between gap-3 ${
+              actionToast.type === 'success'
+                ? isDark
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : isDark
+                ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            <span>{actionToast.text}</span>
+            <button
+              type="button"
+              onClick={() => setActionToast(null)}
+              className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
+              aria-label="Dismiss"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {(summary.pending_review_count ?? 0) > 0 && (
+          <div
+            className={`rounded-2xl px-6 py-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              isDark
+                ? 'bg-blue-500/10 border-blue-500/30 text-blue-200'
+                : 'bg-blue-50 border-blue-200 text-blue-950'
+            }`}
+          >
+            <div className="text-sm leading-relaxed">
+              <p className="font-semibold">
+                {summary.pending_review_count} Direct Chat referral(s) awaiting manual review
+              </p>
+              <p className={`text-xs mt-0.5 ${isDark ? 'text-blue-200/80' : 'text-blue-900/80'}`}>
+                Messages arrived without a valid referral code while QR scans were pending. Review and confirm or dismiss them before attribution.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActivityTab('diagnostics')}
+              className="h-9 shrink-0 px-4 rounded-[10px] text-sm font-semibold bg-blue-600 text-white hover:bg-blue-500 transition cursor-pointer"
+            >
+              Review Queue ({summary.pending_review_count})
+            </button>
+          </div>
+        )}
+
+        {/* Target WhatsApp Group / Direct Chat Settings */}
         <ReferralSettingsCard
           settings={settings}
           waStatus={waStatus}
+          liveConnected={liveConnected}
+          connectedWhatsappPhone={connectedWhatsappPhone}
           webhookEnvConfigured={webhookEnvConfigured}
           isDark={isDark}
           onSaved={(next) => setSettings(next)}
@@ -706,6 +892,60 @@ export default function ReferralsPage() {
                         </strong>
                       </span>
                     </div>
+
+                    {m.portal_url && (
+                      <div
+                        className={`mt-3 pt-2.5 border-t flex flex-wrap items-center gap-2 ${
+                          isDark ? 'border-white/[0.06]' : 'border-slate-900/[0.06]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(m.portal_url!)}
+                          className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+                            isDark
+                              ? 'bg-[#181818] border-white/[0.08] text-[#d4d4d4] hover:text-white'
+                              : 'bg-white border-slate-900/[0.08] text-slate-700 hover:text-slate-950'
+                          }`}
+                          title="Copy mediator PWA portal link"
+                        >
+                          {copiedValue === m.portal_url ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <LinkIcon className="w-3.5 h-3.5 text-[#888888]" />
+                          )}
+                          <span>{copiedValue === m.portal_url ? 'Copied' : 'Copy Portal'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={portalBusyId === m.id}
+                          onClick={() => handlePortalAction(m, 'resend')}
+                          className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
+                            isDark
+                              ? 'bg-[#181818] border-white/[0.08] text-[#d4d4d4] hover:text-white'
+                              : 'bg-white border-slate-900/[0.08] text-slate-700 hover:text-slate-950'
+                          }`}
+                          title="Send portal link via WhatsApp"
+                        >
+                          <Send className="w-3.5 h-3.5 text-[#888888]" />
+                          <span>Send WhatsApp</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={portalBusyId === m.id}
+                          onClick={() => handlePortalAction(m, 'regenerate')}
+                          className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
+                            isDark
+                              ? 'bg-[#181818] border-white/[0.08] text-[#a3a3a3] hover:text-amber-300'
+                              : 'bg-white border-slate-900/[0.08] text-slate-600 hover:text-amber-700'
+                          }`}
+                          title="Revoke old portal link and generate a new one"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Regenerate</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -746,10 +986,11 @@ export default function ReferralsPage() {
                       : 'text-slate-600 hover:text-slate-950'
                   }`}
                 >
-                  <span>Unresolved / Unmatched ({diagnostics.length})</span>
-                  {summary.unresolved_lid_count > 0 && activityTab !== 'diagnostics' && (
-                    <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  )}
+                  <span>Review &amp; Unresolved ({diagnostics.length})</span>
+                  {(summary.unresolved_lid_count > 0 || (summary.pending_review_count ?? 0) > 0) &&
+                    activityTab !== 'diagnostics' && (
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                    )}
                 </button>
               </div>
 
@@ -844,6 +1085,15 @@ export default function ReferralsPage() {
                                 <ExternalLink className="w-3.5 h-3.5" />
                                 <span>Chat</span>
                               </a>
+                              <span
+                                className={`text-xs px-2 py-0.5 rounded-md font-medium border ${
+                                  isDark
+                                    ? 'bg-white/[0.04] text-[#a3a3a3] border-white/[0.08]'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200'
+                                }`}
+                              >
+                                {r.channel === 'DIRECT_CHAT' ? 'Direct Chat' : 'Group'}
+                              </span>
                               {r.concurrent_pending_scans > 1 && (
                                 <span
                                   className={`text-xs px-2.5 py-0.5 rounded-md font-medium border ${
@@ -964,7 +1214,7 @@ export default function ReferralsPage() {
               </>
             ) : diagnostics.length === 0 ? (
               <div className="py-16 text-center text-sm text-slate-500">
-                No unresolved (@lid) or unmatched group joins recorded.
+                No pending reviews, unresolved (@lid), or unmatched events recorded.
               </div>
             ) : (
               <div
@@ -972,54 +1222,126 @@ export default function ReferralsPage() {
                   isDark ? 'divide-white/[0.06]' : 'divide-slate-900/[0.06]'
                 }`}
               >
-                {diagnostics.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className={`py-4 px-2 rounded-xl space-y-2 transition ${
-                      isDark ? 'hover:bg-white/[0.025]' : 'hover:bg-slate-900/[0.02]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`text-xs px-2.5 py-0.5 rounded-md font-medium border ${
-                          ev.resolution_outcome === 'UNRESOLVED_LID'
-                            ? isDark
-                              ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
-                            : isDark
-                            ? 'bg-white/[0.06] text-[#d4d4d4] border-white/[0.08]'
-                            : 'bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        {ev.resolution_outcome === 'UNRESOLVED_LID'
-                          ? 'Unresolved Privacy ID (@lid)'
-                          : 'No Active QR Scan in Window'}
-                      </span>
-                      <span className={`text-xs ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
-                        {formatDateTime(ev.joined_at)}
-                      </span>
-                    </div>
+                {diagnostics.map((ev) => {
+                  const isReviewItem =
+                    (ev.resolution_outcome === 'PROVISIONAL_SINGLE_SCAN' ||
+                      ev.resolution_outcome === 'AMBIGUOUS_MULTIPLE_SCANS') &&
+                    ev.review_status === 'PENDING';
+                  const selectedMed =
+                    reviewSelections[ev.id] ||
+                    ev.candidate_mediator_id ||
+                    (ev.candidate_mediators.length === 1 ? ev.candidate_mediators[0].mediator_id : '');
 
-                    <p className={`font-mono text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                      {ev.resolved_phone_number || ev.participant_jid}
-                    </p>
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`py-4 px-2 rounded-xl space-y-2.5 transition ${
+                        isDark ? 'hover:bg-white/[0.025]' : 'hover:bg-slate-900/[0.02]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`text-xs px-2.5 py-0.5 rounded-md font-medium border ${
+                            ev.resolution_outcome === 'PROVISIONAL_SINGLE_SCAN'
+                              ? isDark
+                                ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                                : 'bg-blue-50 text-blue-800 border-blue-200'
+                              : ev.resolution_outcome === 'AMBIGUOUS_MULTIPLE_SCANS' ||
+                                ev.resolution_outcome === 'UNRESOLVED_LID'
+                              ? isDark
+                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                              : isDark
+                              ? 'bg-white/[0.06] text-[#d4d4d4] border-white/[0.08]'
+                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {ev.resolution_outcome === 'PROVISIONAL_SINGLE_SCAN'
+                            ? 'Provisional Candidate (No Code · 1 Pending Scan)'
+                            : ev.resolution_outcome === 'AMBIGUOUS_MULTIPLE_SCANS'
+                            ? `Ambiguous (No Code · ${ev.active_pending_scans} Pending Scans)`
+                            : ev.resolution_outcome === 'UNRESOLVED_LID'
+                            ? 'Unresolved Privacy ID (@lid)'
+                            : 'No Active QR Scan in Window'}
+                        </span>
+                        <span className={`text-xs ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
+                          {formatDateTime(ev.joined_at)}
+                        </span>
+                      </div>
 
-                    {ev.candidate_mediators.length > 0 && (
-                      <p className={`text-xs ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
-                        Active pending scan(s) at join time:{' '}
-                        <strong className={isDark ? 'text-white' : 'text-slate-900'}>
-                          {ev.candidate_mediators
-                            .map((c) =>
-                              c.building_label
-                                ? `${c.mediator_name} (${c.building_label})`
-                                : c.mediator_name
-                            )
-                            .join(', ')}
-                        </strong>
+                      <p className={`font-mono text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                        {ev.resolved_phone_number || ev.participant_jid}
                       </p>
-                    )}
-                  </div>
-                ))}
+
+                      {ev.message_excerpt && (
+                        <p className={`text-xs italic ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
+                          Excerpt: &ldquo;{ev.message_excerpt}&rdquo;
+                        </p>
+                      )}
+
+                      {ev.candidate_mediators.length > 0 && (
+                        <p className={`text-xs ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
+                          Candidate mediator(s):{' '}
+                          <strong className={isDark ? 'text-white' : 'text-slate-900'}>
+                            {ev.candidate_mediators
+                              .map((c) =>
+                                c.building_label
+                                  ? `${c.mediator_name} (${c.building_label})`
+                                  : c.mediator_name
+                              )
+                              .join(', ')}
+                          </strong>
+                        </p>
+                      )}
+
+                      {isReviewItem && (
+                        <div className="pt-1 flex flex-wrap items-center gap-2.5">
+                          {ev.candidate_mediators.length > 1 && (
+                            <CustomSelect
+                              value={selectedMed}
+                              onChange={(val) =>
+                                setReviewSelections((prev) => ({ ...prev, [ev.id]: val }))
+                              }
+                              isDark={isDark}
+                              size="sm"
+                              className="w-[210px]"
+                              ariaLabel="Select mediator to attribute"
+                              options={[
+                                { value: '', label: 'Select mediator...' },
+                                ...ev.candidate_mediators.map((c) => ({
+                                  value: c.mediator_id,
+                                  label: c.building_label
+                                    ? `${c.mediator_name} (${c.building_label})`
+                                    : c.mediator_name,
+                                })),
+                              ]}
+                            />
+                          )}
+                          <button
+                            type="button"
+                            disabled={reviewBusyId === ev.id || !selectedMed}
+                            onClick={() => handleResolveReview(ev, 'APPROVE')}
+                            className="h-9 px-3.5 rounded-[10px] text-xs font-semibold bg-[#89c900] hover:bg-[#7bb700] disabled:opacity-50 text-[#0a0a0a] transition cursor-pointer"
+                          >
+                            {reviewBusyId === ev.id ? 'Saving...' : 'Confirm Referral'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reviewBusyId === ev.id}
+                            onClick={() => handleResolveReview(ev, 'DISMISS')}
+                            className={`h-9 px-3.5 rounded-[10px] text-xs font-medium border transition cursor-pointer disabled:opacity-50 ${
+                              isDark
+                                ? 'bg-[#181818] border-white/[0.1] text-[#a3a3a3] hover:text-white'
+                                : 'bg-white border-slate-900/[0.1] text-slate-600 hover:text-slate-950'
+                            }`}
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

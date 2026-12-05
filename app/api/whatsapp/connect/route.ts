@@ -14,9 +14,19 @@ import {
  * Sincroniza el webhook de referidos de forma fail-open:
  * nunca debe bloquear el emparejamiento QR ni el envío masivo existente.
  */
-async function ensureReferralWebhookSafe(instanceName: string): Promise<void> {
+async function ensureReferralWebhookSafe(
+  admin: ReturnType<typeof createServerSupabase>,
+  tenantId: string,
+  instanceName: string
+): Promise<void> {
   try {
-    await configureInstanceReferralWebhook(instanceName);
+    const { data: settings } = await admin
+      .from('tenant_referral_settings')
+      .select('referral_mode')
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+    const includeDirectChat = settings?.referral_mode === 'DIRECT_CHAT';
+    await configureInstanceReferralWebhook(instanceName, { includeDirectChat });
   } catch (err) {
     console.warn(`[whatsapp/connect] Non-blocking referral webhook sync skipped for ${instanceName}:`, err);
   }
@@ -65,7 +75,7 @@ export async function POST() {
         },
         { onConflict: 'tenant_id' }
       );
-      await ensureReferralWebhookSafe(instanceName);
+      await ensureReferralWebhookSafe(admin, tenant.tenantId, instanceName);
       return NextResponse.json({ status: 'connected', instanceName, _debug: debugInfo });
     }
 
@@ -88,7 +98,7 @@ export async function POST() {
         { onConflict: 'tenant_id' }
       );
 
-      await ensureReferralWebhookSafe(instanceName);
+      await ensureReferralWebhookSafe(admin, tenant.tenantId, instanceName);
       return NextResponse.json({ status: 'connecting', qrCode: qr, expiresAt, _debug: debugInfo });
     }
 
@@ -116,7 +126,7 @@ export async function POST() {
         { onConflict: 'tenant_id' }
       );
 
-      await ensureReferralWebhookSafe(instanceName);
+      await ensureReferralWebhookSafe(admin, tenant.tenantId, instanceName);
       return NextResponse.json({ status: 'connecting', qrCode: qr, expiresAt, _debug: debugInfo });
     }
 
@@ -137,7 +147,7 @@ export async function POST() {
       { onConflict: 'tenant_id' }
     );
 
-    await ensureReferralWebhookSafe(instanceName);
+    await ensureReferralWebhookSafe(admin, tenant.tenantId, instanceName);
     return NextResponse.json({ status: 'connecting', qrCode: qr, expiresAt, _debug: debugInfo });
 
   } catch (e) {

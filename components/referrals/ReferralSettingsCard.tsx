@@ -1,12 +1,22 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Link2, CheckCircle2, AlertCircle, RefreshCw, ChevronDown } from 'lucide-react';
+import {
+  Link2,
+  MessageSquare,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  ChevronDown,
+} from 'lucide-react';
 
 export interface ReferralSettingsData {
-  whatsapp_group_invite_url: string;
+  referral_mode?: 'GROUP' | 'DIRECT_CHAT';
+  whatsapp_group_invite_url: string | null;
   whatsapp_group_jid: string | null;
   whatsapp_group_name: string | null;
+  broker_whatsapp_number?: string | null;
+  direct_chat_welcome_text?: string | null;
   correlation_window_seconds: number;
   is_active: boolean;
   updated_at?: string;
@@ -15,22 +25,46 @@ export interface ReferralSettingsData {
 interface ReferralSettingsCardProps {
   settings: ReferralSettingsData | null;
   waStatus: string;
+  liveConnected?: boolean;
+  connectedWhatsappPhone?: string | null;
   webhookEnvConfigured: boolean;
   isDark: boolean;
   onSaved: (next: ReferralSettingsData) => void;
 }
 
+function normalizeQuickDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  return digits ? `+${digits}` : '';
+}
+
 export default function ReferralSettingsCard({
   settings,
   waStatus,
+  liveConnected = false,
+  connectedWhatsappPhone = null,
   webhookEnvConfigured,
   isDark,
   onSaved,
 }: ReferralSettingsCardProps) {
-  const [expanded, setExpanded] = useState<boolean>(!settings?.whatsapp_group_invite_url);
+  const initialMode: 'GROUP' | 'DIRECT_CHAT' =
+    settings?.referral_mode === 'DIRECT_CHAT' ? 'DIRECT_CHAT' : 'GROUP';
+
+  const isConfigured =
+    initialMode === 'DIRECT_CHAT'
+      ? Boolean(settings?.broker_whatsapp_number)
+      : Boolean(settings?.whatsapp_group_invite_url);
+
+  const [expanded, setExpanded] = useState<boolean>(!isConfigured);
+  const [referralMode, setReferralMode] = useState<'GROUP' | 'DIRECT_CHAT'>(initialMode);
   const [inviteUrl, setInviteUrl] = useState<string>(settings?.whatsapp_group_invite_url || '');
   const [groupJid, setGroupJid] = useState<string>(settings?.whatsapp_group_jid || '');
   const [groupName, setGroupName] = useState<string>(settings?.whatsapp_group_name || '');
+  const [brokerPhone, setBrokerPhone] = useState<string>(
+    settings?.broker_whatsapp_number || connectedWhatsappPhone || ''
+  );
+  const [welcomeText, setWelcomeText] = useState<string>(
+    settings?.direct_chat_welcome_text || 'Hi, I am interested in properties'
+  );
   const [windowSeconds, setWindowSeconds] = useState<number>(
     settings?.correlation_window_seconds ?? 300
   );
@@ -43,13 +77,30 @@ export default function ReferralSettingsCard({
 
   useEffect(() => {
     if (settings) {
+      setReferralMode(settings.referral_mode === 'DIRECT_CHAT' ? 'DIRECT_CHAT' : 'GROUP');
       setInviteUrl(settings.whatsapp_group_invite_url || '');
       setGroupJid(settings.whatsapp_group_jid || '');
       setGroupName(settings.whatsapp_group_name || '');
+      setBrokerPhone(settings.broker_whatsapp_number || connectedWhatsappPhone || '');
+      setWelcomeText(settings.direct_chat_welcome_text || 'Hi, I am interested in properties');
       setWindowSeconds(settings.correlation_window_seconds ?? 300);
       setIsActive(settings.is_active ?? true);
+    } else if (connectedWhatsappPhone && !brokerPhone) {
+      setBrokerPhone(connectedWhatsappPhone);
     }
-  }, [settings]);
+  }, [settings, connectedWhatsappPhone]);
+
+  const isWaConnected = liveConnected || waStatus === 'connected';
+  const normalizedTypedBrokerPhone = normalizeQuickDigits(brokerPhone);
+  const directChatNumberMismatch =
+    referralMode === 'DIRECT_CHAT' &&
+    Boolean(connectedWhatsappPhone) &&
+    Boolean(normalizedTypedBrokerPhone) &&
+    normalizedTypedBrokerPhone !== connectedWhatsappPhone;
+
+  const directChatBlocked =
+    referralMode === 'DIRECT_CHAT' &&
+    (!isWaConnected || !connectedWhatsappPhone || directChatNumberMismatch);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,23 +112,32 @@ export default function ReferralSettingsCard({
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          whatsapp_group_invite_url: inviteUrl.trim(),
+          referral_mode: referralMode,
+          whatsapp_group_invite_url: inviteUrl.trim() || null,
           whatsapp_group_jid: groupJid.trim() || null,
           whatsapp_group_name: groupName.trim() || null,
+          broker_whatsapp_number: brokerPhone.trim() || null,
+          direct_chat_welcome_text: welcomeText.trim() || 'Hi, I am interested in properties',
           correlation_window_seconds: Number(windowSeconds) || 300,
           is_active: isActive,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to save referral group settings');
+        throw new Error(data.error || 'Failed to save referral destination settings');
       }
 
       onSaved(data.settings);
       if (data.warning) {
         setMessage({ type: 'warning', text: data.warning });
       } else {
-        setMessage({ type: 'success', text: 'Target WhatsApp group settings saved.' });
+        setMessage({
+          type: 'success',
+          text:
+            referralMode === 'DIRECT_CHAT'
+              ? 'Direct WhatsApp Chat mode activated. All permanent mediator QR codes now route directly to your WhatsApp.'
+              : 'Target WhatsApp Group settings saved.',
+        });
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Error saving settings' });
@@ -86,7 +146,6 @@ export default function ReferralSettingsCard({
     }
   };
 
-  const isConfigured = Boolean(settings?.whatsapp_group_invite_url);
   const cardSurface = isDark
     ? 'bg-[#222222] border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
     : 'bg-white border-slate-900/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_20px_-4px_rgba(15,23,42,0.05)]';
@@ -94,6 +153,11 @@ export default function ReferralSettingsCard({
   const inputCls = isDark
     ? 'bg-[#181818] border-white/[0.10] text-white placeholder-[#8a8a8a] hover:border-white/[0.18]'
     : 'bg-white border-slate-900/[0.10] text-slate-900 placeholder-slate-400 hover:border-slate-900/[0.18] shadow-[0_1px_2px_rgba(15,23,42,0.03)]';
+
+  const headerTitle =
+    initialMode === 'DIRECT_CHAT'
+      ? 'Direct WhatsApp Chat'
+      : settings?.whatsapp_group_name || 'Target WhatsApp Group';
 
   return (
     <div className={`rounded-2xl border transition-colors ${cardSurface}`}>
@@ -110,7 +174,11 @@ export default function ReferralSettingsCard({
                 : 'bg-slate-50 border-slate-900/[0.08] text-slate-500'
             }`}
           >
-            <Link2 className="w-4 h-4" />
+            {initialMode === 'DIRECT_CHAT' ? (
+              <MessageSquare className="w-4 h-4" />
+            ) : (
+              <Link2 className="w-4 h-4" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -119,9 +187,9 @@ export default function ReferralSettingsCard({
                   isDark ? 'text-white' : 'text-slate-950'
                 }`}
               >
-                {settings?.whatsapp_group_name || 'Target WhatsApp Group'}
+                {headerTitle}
               </h2>
-              {isConfigured && settings?.whatsapp_group_jid ? (
+              {isConfigured && (initialMode === 'DIRECT_CHAT' || settings?.whatsapp_group_jid) ? (
                 <span
                   className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
                     isDark
@@ -129,7 +197,7 @@ export default function ReferralSettingsCard({
                       : 'bg-[#89c900]/15 text-[#4b7000] border-[#4b7000]/25'
                   }`}
                 >
-                  Configured
+                  {initialMode === 'DIRECT_CHAT' ? 'Direct Chat Active' : 'Group Configured'}
                 </span>
               ) : isConfigured ? (
                 <span
@@ -154,7 +222,7 @@ export default function ReferralSettingsCard({
               )}
               <span
                 className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
-                  waStatus === 'connected'
+                  isWaConnected
                     ? isDark
                       ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                       : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -163,13 +231,15 @@ export default function ReferralSettingsCard({
                     : 'bg-slate-100 text-slate-600 border-slate-200'
                 }`}
               >
-                WhatsApp: {waStatus === 'connected' ? 'Connected' : 'Not Connected'}
+                WhatsApp: {isWaConnected ? (connectedWhatsappPhone || 'Connected') : 'Not Connected'}
               </span>
             </div>
             <p className={`text-xs mt-1 truncate ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
-              {isConfigured
+              {initialMode === 'DIRECT_CHAT' && settings?.broker_whatsapp_number
+                ? `QR scans open 1:1 WhatsApp chat with ${settings.broker_whatsapp_number} · Click to configure`
+                : isConfigured
                 ? `${Math.round((settings?.correlation_window_seconds || 300) / 60)} min attribution window · Click to configure`
-                : 'Set the WhatsApp group invite link where scanned QR codes redirect customers.'}
+                : 'Choose whether scanned mediator QR codes open your WhatsApp group or a direct 1:1 chat.'}
             </p>
           </div>
         </div>
@@ -192,94 +262,299 @@ export default function ReferralSettingsCard({
             isDark ? 'border-white/[0.06]' : 'border-slate-900/[0.06]'
           }`}
         >
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-            <div className="md:col-span-6 space-y-2">
-              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
-                WhatsApp Group Invite Link <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="url"
-                required
-                placeholder="https://chat.whatsapp.com/..."
-                value={inviteUrl}
-                onChange={(e) => setInviteUrl(e.target.value)}
-                className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
-              />
-            </div>
-
-            <div className="md:col-span-3 space-y-2">
-              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
-                Group JID (Optional override)
-              </label>
-              <input
-                type="text"
-                placeholder="120363...@g.us"
-                value={groupJid}
-                onChange={(e) => setGroupJid(e.target.value)}
-                className={`w-full h-10 rounded-[10px] px-3.5 text-sm font-mono border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
-              />
-            </div>
-
-            <div className="md:col-span-3 space-y-2">
-              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
-                Correlation Window (sec)
-              </label>
-              <input
-                type="number"
-                min={30}
-                max={3600}
-                value={windowSeconds}
-                onChange={(e) => setWindowSeconds(Number(e.target.value))}
-                className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-            <div className="md:col-span-6 space-y-2">
-              <label className={`block text-xs font-medium tracking-[0.01em] ${isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}`}>
-                Group Display Name (Optional)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Properties for Buy/Rent Dubai"
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
-              />
-            </div>
-
-            <div className="md:col-span-6 flex flex-wrap items-center justify-between gap-4 pt-1">
-              <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isActive}
-                  onChange={(e) => setIsActive(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer"
-                />
-                <span className={isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}>
-                  Active attribution tracking
-                </span>
-              </label>
-
+          {/* Referral Destination Mode Switcher */}
+          <div className="space-y-2">
+            <label
+              className={`block text-xs font-medium tracking-[0.01em] ${
+                isDark ? 'text-[#d4d4d4]' : 'text-slate-700'
+              }`}
+            >
+              QR Destination Mode
+            </label>
+            <div
+              className={`inline-flex p-1 rounded-xl border text-sm font-medium ${
+                isDark
+                  ? 'bg-[#181818] border-white/[0.08]'
+                  : 'bg-slate-900/[0.04] border-slate-900/[0.06]'
+              }`}
+            >
               <button
-                type="submit"
-                disabled={saving}
-                className="h-10 bg-[#89c900] hover:bg-[#7bb700] active:scale-[0.99] disabled:opacity-50 text-[#0a0a0a] font-semibold px-5 rounded-[10px] text-sm flex items-center gap-2 transition cursor-pointer"
+                type="button"
+                onClick={() => {
+                  setReferralMode('GROUP');
+                  setMessage(null);
+                }}
+                className={`h-9 px-4 rounded-lg inline-flex items-center gap-2 transition cursor-pointer ${
+                  referralMode === 'GROUP'
+                    ? 'bg-[#89c900] text-[#0a0a0a] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                    : isDark
+                    ? 'text-[#a3a3a3] hover:text-white'
+                    : 'text-slate-600 hover:text-slate-950'
+                }`}
               >
-                {saving && <RefreshCw className="w-4 h-4 animate-spin" />}
-                <span>{saving ? 'Saving...' : 'Save Group Settings'}</span>
+                <Link2 className="w-4 h-4" />
+                <span>WhatsApp Group</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setReferralMode('DIRECT_CHAT');
+                  if (!brokerPhone && connectedWhatsappPhone) {
+                    setBrokerPhone(connectedWhatsappPhone);
+                  }
+                  setMessage(null);
+                }}
+                className={`h-9 px-4 rounded-lg inline-flex items-center gap-2 transition cursor-pointer ${
+                  referralMode === 'DIRECT_CHAT'
+                    ? 'bg-[#89c900] text-[#0a0a0a] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                    : isDark
+                    ? 'text-[#a3a3a3] hover:text-white'
+                    : 'text-slate-600 hover:text-slate-950'
+                }`}
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>Direct WhatsApp Chat</span>
               </button>
             </div>
           </div>
 
+          {referralMode === 'GROUP' ? (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div className="md:col-span-6 space-y-2">
+                  <label
+                    className={`block text-xs font-medium tracking-[0.01em] ${
+                      isDark ? 'text-[#d4d4d4]' : 'text-slate-700'
+                    }`}
+                  >
+                    WhatsApp Group Invite Link <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    placeholder="https://chat.whatsapp.com/..."
+                    value={inviteUrl}
+                    onChange={(e) => setInviteUrl(e.target.value)}
+                    className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
+                  />
+                </div>
+
+                <div className="md:col-span-3 space-y-2">
+                  <label
+                    className={`block text-xs font-medium tracking-[0.01em] ${
+                      isDark ? 'text-[#d4d4d4]' : 'text-slate-700'
+                    }`}
+                  >
+                    Group JID (Optional override)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="120363...@g.us"
+                    value={groupJid}
+                    onChange={(e) => setGroupJid(e.target.value)}
+                    className={`w-full h-10 rounded-[10px] px-3.5 text-sm font-mono border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
+                  />
+                </div>
+
+                <div className="md:col-span-3 space-y-2">
+                  <label
+                    className={`block text-xs font-medium tracking-[0.01em] ${
+                      isDark ? 'text-[#d4d4d4]' : 'text-slate-700'
+                    }`}
+                  >
+                    Correlation Window (sec)
+                  </label>
+                  <input
+                    type="number"
+                    min={30}
+                    max={3600}
+                    value={windowSeconds}
+                    onChange={(e) => setWindowSeconds(Number(e.target.value))}
+                    className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                <div className="md:col-span-6 space-y-2">
+                  <label
+                    className={`block text-xs font-medium tracking-[0.01em] ${
+                      isDark ? 'text-[#d4d4d4]' : 'text-slate-700'
+                    }`}
+                  >
+                    Group Display Name (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Properties for Buy/Rent Dubai"
+                    value={groupName}
+                    onChange={(e) => setGroupName(e.target.value)}
+                    className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
+                  />
+                </div>
+
+                <div className="md:col-span-6 flex flex-wrap items-center justify-between gap-4 pt-1">
+                  <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isActive}
+                      onChange={(e) => setIsActive(e.target.checked)}
+                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer"
+                    />
+                    <span className={isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}>
+                      Active attribution tracking
+                    </span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="h-10 bg-[#89c900] hover:bg-[#7bb700] active:scale-[0.99] disabled:opacity-50 text-[#0a0a0a] font-semibold px-5 rounded-[10px] text-sm flex items-center gap-2 transition cursor-pointer"
+                  >
+                    {saving && <RefreshCw className="w-4 h-4 animate-spin" />}
+                    <span>{saving ? 'Saving...' : 'Save Group Settings'}</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div className="md:col-span-4 space-y-2">
+                  <label
+                    className={`block text-xs font-medium tracking-[0.01em] ${
+                      isDark ? 'text-[#d4d4d4]' : 'text-slate-700'
+                    }`}
+                  >
+                    Connected Broker WhatsApp <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="+971501234567"
+                    value={brokerPhone}
+                    onChange={(e) => setBrokerPhone(e.target.value)}
+                    className={`w-full h-10 rounded-[10px] px-3.5 text-sm font-mono border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
+                  />
+                </div>
+
+                <div className="md:col-span-5 space-y-2">
+                  <label
+                    className={`block text-xs font-medium tracking-[0.01em] ${
+                      isDark ? 'text-[#d4d4d4]' : 'text-slate-700'
+                    }`}
+                  >
+                    Pre-filled Welcome Message
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    placeholder="Hi, I am interested in properties"
+                    value={welcomeText}
+                    onChange={(e) => setWelcomeText(e.target.value)}
+                    className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
+                  />
+                </div>
+
+                <div className="md:col-span-3 space-y-2">
+                  <label
+                    className={`block text-xs font-medium tracking-[0.01em] ${
+                      isDark ? 'text-[#d4d4d4]' : 'text-slate-700'
+                    }`}
+                  >
+                    Review Window (sec)
+                  </label>
+                  <input
+                    type="number"
+                    min={30}
+                    max={3600}
+                    value={windowSeconds}
+                    onChange={(e) => setWindowSeconds(Number(e.target.value))}
+                    className={`w-full h-10 rounded-[10px] px-3.5 text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/35 focus-visible:border-blue-500 transition ${inputCls}`}
+                  />
+                </div>
+              </div>
+
+              {(!isWaConnected || !connectedWhatsappPhone) && (
+                <div
+                  className={`p-3.5 rounded-xl text-sm border flex items-start gap-2.5 ${
+                    isDark
+                      ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                      : 'bg-red-50 border-red-200 text-red-700'
+                  }`}
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Direct Chat cannot be activated while your WhatsApp instance is disconnected. Connect WhatsApp in Property Outreach first.
+                  </span>
+                </div>
+              )}
+
+              {directChatNumberMismatch && (
+                <div
+                  className={`p-3.5 rounded-xl text-sm border flex items-start justify-between gap-3 ${
+                    isDark
+                      ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                      : 'bg-red-50 border-red-200 text-red-700'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Direct Chat number ({normalizedTypedBrokerPhone}) must match your connected WhatsApp instance ({connectedWhatsappPhone}) so incoming referral messages are attributed.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBrokerPhone(connectedWhatsappPhone || '')}
+                    className="shrink-0 h-8 px-3 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-500 transition cursor-pointer"
+                  >
+                    Use {connectedWhatsappPhone}
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isActive}
+                    onChange={(e) => setIsActive(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer"
+                  />
+                  <span className={isDark ? 'text-[#d4d4d4]' : 'text-slate-700'}>
+                    Active attribution tracking
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={saving || directChatBlocked}
+                  className="h-10 bg-[#89c900] hover:bg-[#7bb700] active:scale-[0.99] disabled:opacity-50 text-[#0a0a0a] font-semibold px-5 rounded-[10px] text-sm flex items-center gap-2 transition cursor-pointer"
+                >
+                  {saving && <RefreshCw className="w-4 h-4 animate-spin" />}
+                  <span>{saving ? 'Saving...' : 'Activate Direct Chat'}</span>
+                </button>
+              </div>
+            </>
+          )}
+
           <p className={`text-xs leading-relaxed ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
-            Requirements: Use a standard WhatsApp group where your connected number is a{' '}
-            <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>Group Admin</strong> and{' '}
-            <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>
-              Approve New Participants
-            </strong>{' '}
-            is turned <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>OFF</strong>.
+            {referralMode === 'GROUP' ? (
+              <>
+                Requirements: Use a standard WhatsApp group where your connected number is a{' '}
+                <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>Group Admin</strong> and{' '}
+                <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>
+                  Approve New Participants
+                </strong>{' '}
+                is turned <strong className={isDark ? 'text-[#e5e5e5]' : 'text-slate-700'}>OFF</strong>.
+              </>
+            ) : (
+              <>
+                Each QR scan appends a unique 8-character reference code (e.g.{' '}
+                <code className="font-mono">[Ref: K9M2X7PQ]</code>) for exact attribution. Messages arriving without a valid code while scans are pending go to your Review Queue for manual approval.
+              </>
+            )}
             {!webhookEnvConfigured &&
               ' Note: N8N_GROUP_JOIN_WEBHOOK_URL is not configured in this environment.'}
           </p>

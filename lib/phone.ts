@@ -74,3 +74,21 @@ export function phoneFromWhatsAppJid(jid: string | null | undefined): string | n
   const candidate = '+' + digits;
   return isValidE164(candidate) ? candidate : null;
 }
+
+/**
+ * Enmascara un teléfono E.164 para proteger la cartera del broker en el portal
+ * y notificaciones del mediador (ej. '+971588559533' -> '+971 58 *** 9533').
+ */
+export function maskPhoneNumber(phone: string | null | undefined): string {
+  if (!phone || typeof phone !== 'string') return '***';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 7) return '***';
+  const last4 = digits.slice(-4);
+  if (digits.length >= 10) {
+    const cc = digits.slice(0, 3);
+    const mid = digits.slice(3, 5);
+    return `+${cc} ${mid} *** ${last4}`;
+  }
+  const prefix = digits.slice(0, 2);
+  return `+${prefix} *** ${last4}`;
+}

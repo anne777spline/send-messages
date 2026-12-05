@@ -1,9 +1,21 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#fafafd' },
+    { media: '(prefers-color-scheme: dark)', color: '#181818' },
+  ],
+};
+
 export const metadata: Metadata = {
-  title: 'Broker Landlord Messenger',
-  description: 'Gestión de landlords, consulta rápida y envíos vía WhatsApp',
+  title: 'Broker Assistant',
+  description: 'Property outreach and mediator referral management via WhatsApp',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Broker Assistant',
+  },
   icons: {
     icon: [
       { url: '/favicon_io/android-chrome-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -11,7 +23,7 @@ export const metadata: Metadata = {
       { url: '/favicon_io/favicon.ico', sizes: 'any' },
     ],
     apple: [
-      { url: '/favicon_io/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+      { url: '/pwa/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
     ],
   },
   manifest: '/favicon_io/site.webmanifest',
@@ -23,7 +35,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <body suppressHydrationWarning>{children}</body>
     </html>
   );

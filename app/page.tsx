@@ -28,6 +28,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { createClientBrowser } from '@/lib/supabaseBrowser';
+import { InstallAppPrompt } from '@/components/pwa/InstallAppPrompt';
 
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
@@ -844,6 +845,8 @@ export default function Home() {
                 Mediator Referrals
               </Link>
             </nav>
+
+            <InstallAppPrompt variant="compact" darkMode={isDark} />
 
             {/* Theme Toggle Button (Light / Dark) */}
             <button

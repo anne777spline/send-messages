@@ -1,8 +1,9 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabaseServer';
-import { isValidQrToken } from '@/lib/qr';
+import { generateDirectChatRefCode, isValidQrToken } from '@/lib/qr';
 import { extractWhatsAppInviteCode } from '@/lib/evolutionApi';
+import { isValidE164 } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,8 +43,19 @@ function isPrefetchOrBotRequest(request: NextRequest): boolean {
   return false;
 }
 
-function redirectToWhatsAppGroup(inviteUrl: string): NextResponse {
-  const res = NextResponse.redirect(inviteUrl, { status: 302 });
+function buildDirectChatUrl(
+  brokerPhoneE164: string,
+  welcomeText: string,
+  refCode?: string | null
+): string {
+  const digits = brokerPhoneE164.replace(/\D/g, '');
+  const baseText = (welcomeText || 'Hi, I am interested in properties').trim();
+  const fullText = refCode ? `${baseText} [Ref: ${refCode}]` : baseText;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(fullText)}`;
+}
+
+function redirectNoStore(destinationUrl: string): NextResponse {
+  const res = NextResponse.redirect(destinationUrl, { status: 302 });
   res.headers.set('Cache-Control', NO_STORE_HEADERS['Cache-Control']);
   res.headers.set('Pragma', NO_STORE_HEADERS.Pragma);
   return res;
@@ -64,12 +76,10 @@ export async function HEAD(
 }
 
 /**
- * Public zero-UI QR scan tracking and immediate HTTP 302 redirect to the broker's WhatsApp group.
- *
- * - ACTIVE mediator + active settings -> inserts PENDING scan (window 30..3600s) + 302 redirect.
- * - INACTIVE mediator (or paused settings) -> inserts INACTIVE_MEDIATOR audit scan + 302 redirect.
- * - 12-second first-party HttpOnly cookie prevents involuntary same-browser duplicate retries
- *   without merging distinct customers sharing building Wi-Fi or carrier NAT IPs.
+ * Public zero-UI QR scan tracking and immediate HTTP 302 redirect to either:
+ * - GROUP mode: broker's WhatsApp group invite URL (existing behavior preserved).
+ * - DIRECT_CHAT mode: 1:1 WhatsApp chat with broker including a cryptographically
+ *   unique >= 8-char referral code ([Ref: XXXXXXXX]).
  */
 export async function GET(
   request: NextRequest,
@@ -108,10 +118,12 @@ export async function GET(
     );
   }
 
-  // 2. Resolve tenant's target WhatsApp group configuration
+  // 2. Resolve tenant referral configuration (supports GROUP & DIRECT_CHAT)
   const { data: settings, error: settingsError } = await admin
     .from('tenant_referral_settings')
-    .select('whatsapp_group_invite_url, correlation_window_seconds, is_active')
+    .select(
+      'referral_mode, whatsapp_group_invite_url, broker_whatsapp_number, direct_chat_welcome_text, correlation_window_seconds, is_active'
+    )
     .eq('tenant_id', mediator.tenant_id)
     .maybeSingle();
 
@@ -123,17 +135,37 @@ export async function GET(
     );
   }
 
+  const referralMode: 'GROUP' | 'DIRECT_CHAT' =
+    settings?.referral_mode === 'DIRECT_CHAT' ? 'DIRECT_CHAT' : 'GROUP';
+
   const inviteUrl = settings?.whatsapp_group_invite_url?.trim() || '';
-  if (!inviteUrl || !extractWhatsAppInviteCode(inviteUrl)) {
-    return NextResponse.json(
-      { error: 'Destination WhatsApp group is not configured.' },
-      { status: 503, headers: NO_STORE_HEADERS }
-    );
+  const brokerPhone = settings?.broker_whatsapp_number?.trim() || '';
+  const welcomeText =
+    settings?.direct_chat_welcome_text?.trim() || 'Hi, I am interested in properties';
+
+  if (referralMode === 'GROUP') {
+    if (!inviteUrl || !extractWhatsAppInviteCode(inviteUrl)) {
+      return NextResponse.json(
+        { error: 'Destination WhatsApp group is not configured.' },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
+  } else {
+    if (!isValidE164(brokerPhone)) {
+      return NextResponse.json(
+        { error: 'Destination broker WhatsApp number is not configured.' },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
   }
 
   // 3. Skip scan recording for automated prefetches and link-preview bots, still redirect cleanly
   if (isPrefetchOrBotRequest(request)) {
-    return redirectToWhatsAppGroup(inviteUrl);
+    const dest =
+      referralMode === 'DIRECT_CHAT'
+        ? buildDirectChatUrl(brokerPhone, welcomeText, null)
+        : inviteUrl;
+    return redirectNoStore(dest);
   }
 
   // 4. 12-second per-browser cookie idempotency guard (never deduplicates by IP or User-Agent)
@@ -143,14 +175,18 @@ export async function GET(
   if (existingCookieScanId && UUID_REGEX.test(existingCookieScanId)) {
     const { data: existingScan } = await admin
       .from('qr_scans')
-      .select('id')
+      .select('id, ref_code, channel')
       .eq('id', existingCookieScanId)
       .eq('mediator_id', mediator.id)
       .eq('tenant_id', mediator.tenant_id)
       .maybeSingle();
 
     if (existingScan) {
-      return redirectToWhatsAppGroup(inviteUrl);
+      const dest =
+        referralMode === 'DIRECT_CHAT'
+          ? buildDirectChatUrl(brokerPhone, welcomeText, existingScan.ref_code)
+          : inviteUrl;
+      return redirectNoStore(dest);
     }
   }
 
@@ -167,21 +203,47 @@ export async function GET(
     : now.toISOString();
   const userAgent = request.headers.get('user-agent')?.slice(0, 512) || null;
 
-  const { data: insertedScan, error: insertError } = await admin
-    .from('qr_scans')
-    .insert({
-      tenant_id: mediator.tenant_id,
-      mediator_id: mediator.id,
-      scanned_at: now.toISOString(),
-      expires_at: expiresAt,
-      status: scanStatus,
-      user_agent: userAgent,
-    })
-    .select('id')
-    .single();
+  let insertedScan: { id: string; ref_code: string | null } | null = null;
+  let lastInsertError: any = null;
 
-  if (insertError || !insertedScan) {
-    console.error('[qr/[token]] Failed to record QR scan:', insertError?.message);
+  // Retry loop guarantees ref_code uniqueness among active pending scans in the tenant
+  const maxAttempts = referralMode === 'DIRECT_CHAT' && isActiveAttribution ? 5 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const refCode =
+      referralMode === 'DIRECT_CHAT' && isActiveAttribution
+        ? generateDirectChatRefCode(8)
+        : null;
+
+    const { data, error } = await admin
+      .from('qr_scans')
+      .insert({
+        tenant_id: mediator.tenant_id,
+        mediator_id: mediator.id,
+        channel: referralMode,
+        ref_code: refCode,
+        scanned_at: now.toISOString(),
+        expires_at: expiresAt,
+        status: scanStatus,
+        user_agent: userAgent,
+      })
+      .select('id, ref_code')
+      .single();
+
+    if (!error && data) {
+      insertedScan = data;
+      lastInsertError = null;
+      break;
+    }
+
+    lastInsertError = error;
+    // Retry only on unique constraint violation for ref_code
+    if (error?.code !== '23505') {
+      break;
+    }
+  }
+
+  if (lastInsertError || !insertedScan) {
+    console.error('[qr/[token]] Failed to record QR scan:', lastInsertError?.message);
     return NextResponse.json(
       { error: 'Unable to register QR scan.' },
       { status: 503, headers: NO_STORE_HEADERS }
@@ -189,7 +251,12 @@ export async function GET(
   }
 
   // 6. Immediate HTTP 302 redirect with 12-second ephemeral browser cookie
-  const response = redirectToWhatsAppGroup(inviteUrl);
+  const destinationUrl =
+    referralMode === 'DIRECT_CHAT'
+      ? buildDirectChatUrl(brokerPhone, welcomeText, insertedScan.ref_code)
+      : inviteUrl;
+
+  const response = redirectNoStore(destinationUrl);
   response.cookies.set(cookieName, insertedScan.id, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',

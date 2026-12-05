@@ -1,3 +1,5 @@
+import { normalizePhoneE164, phoneFromWhatsAppJid } from '@/lib/phone';
+
 const EVOLUTION_URL = process.env.EVOLUTION_API_URL;
 const EVOLUTION_KEY = process.env.EVOLUTION_API_KEY;
 const TIMEOUT_MS = 10_000; // 10 segundos
@@ -122,6 +124,12 @@ export const REFERRAL_WEBHOOK_EVENTS = [
   'CONNECTION_UPDATE',
 ] as const;
 
+export const DIRECT_CHAT_WEBHOOK_EVENTS = [
+  'GROUP_PARTICIPANTS_UPDATE',
+  'CONNECTION_UPDATE',
+  'MESSAGES_UPSERT',
+] as const;
+
 export type WebhookSyncResult =
   | { configured: true; status: 'configured' | 'already_configured' }
   | { configured: false; reason: 'missing_env' | 'custom_webhook_exists' };
@@ -143,17 +151,19 @@ export async function getInstanceWebhook(instanceName: string): Promise<any | nu
 }
 
 /**
- * Configura de forma no destructiva e idempotente el webhook de eventos de grupo
+ * Configura de forma no destructiva e idempotente el webhook de eventos de referidos
  * para una instancia de tenant en Evolution API v2.3.7.
  *
- * - Solo suscribe GROUP_PARTICIPANTS_UPDATE y CONNECTION_UPDATE (excluye eventos
- *   de mensajes masivos para no impactar /api/dispatch).
+ * - En modo GROUP: suscribe GROUP_PARTICIPANTS_UPDATE y CONNECTION_UPDATE.
+ * - En modo DIRECT_CHAT (includeDirectChat = true): agrega MESSAGES_UPSERT para
+ *   procesar mensajes entrantes (fromMe === false) de clientes referidos.
  * - Si N8N_GROUP_JOIN_WEBHOOK_URL o N8N_WEBHOOK_SECRET no están definidos, no realiza
  *   ningún cambio en Evolution API.
  * - Nunca sobrescribe un webhook personalizado perteneciente a otra URL.
  */
 export async function configureInstanceReferralWebhook(
-  instanceName: string
+  instanceName: string,
+  options?: { includeDirectChat?: boolean }
 ): Promise<WebhookSyncResult> {
   const webhookUrl = process.env.N8N_GROUP_JOIN_WEBHOOK_URL?.trim();
   const webhookSecret = process.env.N8N_WEBHOOK_SECRET?.trim();
@@ -162,6 +172,10 @@ export async function configureInstanceReferralWebhook(
     return { configured: false, reason: 'missing_env' };
   }
 
+  const targetEvents: readonly string[] = options?.includeDirectChat
+    ? DIRECT_CHAT_WEBHOOK_EVENTS
+    : REFERRAL_WEBHOOK_EVENTS;
+
   const existing = await getInstanceWebhook(instanceName);
   if (existing && existing.url) {
     if (existing.url !== webhookUrl) {
@@ -169,12 +183,12 @@ export async function configureInstanceReferralWebhook(
     }
 
     const existingEvents: string[] = Array.isArray(existing.events) ? existing.events : [];
-    const hasAllRequired = REFERRAL_WEBHOOK_EVENTS.every((ev) => existingEvents.includes(ev));
+    const hasAllRequired = targetEvents.every((ev) => existingEvents.includes(ev));
     const exactMatch =
       existing.enabled === true &&
       existing.webhookByEvents === false &&
       hasAllRequired &&
-      existingEvents.length === REFERRAL_WEBHOOK_EVENTS.length;
+      existingEvents.length === targetEvents.length;
 
     if (exactMatch) {
       return { configured: true, status: 'already_configured' };
@@ -195,7 +209,7 @@ export async function configureInstanceReferralWebhook(
           },
           byEvents: false,
           base64: false,
-          events: [...REFERRAL_WEBHOOK_EVENTS],
+          events: [...targetEvents],
         },
       }),
     }
@@ -203,6 +217,90 @@ export async function configureInstanceReferralWebhook(
 
   await parseEvolutionResponse(res);
   return { configured: true, status: 'configured' };
+}
+
+/**
+ * Envía un mensaje de texto de WhatsApp desde la instancia conectada del tenant.
+ * Solo acepta teléfonos E.164 válidos.
+ */
+export async function sendWhatsAppText(
+  instanceName: string,
+  phoneNumberE164: string,
+  text: string
+): Promise<unknown> {
+  const digits = phoneNumberE164.replace(/\D/g, '');
+  if (!digits || digits.length < 7) {
+    throw new EvolutionApiError('Invalid recipient phone number', 400);
+  }
+
+  const res = await evolutionFetch(
+    `${EVOLUTION_URL}/message/sendText/${encodeURIComponent(instanceName)}`,
+    {
+      method: 'POST',
+      headers: evolutionHeaders(),
+      body: JSON.stringify({
+        number: digits,
+        text,
+      }),
+    }
+  );
+
+  return parseEvolutionResponse(res);
+}
+
+/**
+ * Obtiene el número de WhatsApp real (E.164) actualmente conectado en la instancia
+ * de Evolution API del tenant. Devuelve null si la instancia no existe, está
+ * desconectada o no expone su ownerJid/number.
+ */
+export async function getConnectedInstancePhone(instanceName: string): Promise<{
+  connected: boolean;
+  phone: string | null;
+}> {
+  const res = await evolutionFetch(
+    `${EVOLUTION_URL}/instance/fetchInstances?instanceName=${encodeURIComponent(instanceName)}`,
+    { headers: evolutionHeaders() }
+  );
+
+  if (res.status === 404) {
+    return { connected: false, phone: null };
+  }
+
+  const body = (await parseEvolutionResponse(res)) as any;
+  const list: any[] = Array.isArray(body) ? body : body ? [body] : [];
+  const inst = list.find(
+    (item) =>
+      item?.name === instanceName ||
+      item?.instanceName === instanceName ||
+      item?.instance?.instanceName === instanceName
+  );
+
+  if (!inst) {
+    return { connected: false, phone: null };
+  }
+
+  const state = (
+    inst?.connectionStatus ||
+    inst?.status ||
+    inst?.instance?.state ||
+    ''
+  ).toLowerCase();
+  const connected = state === 'open';
+
+  if (!connected) {
+    return { connected: false, phone: null };
+  }
+
+  const ownerJid: string | null =
+    inst?.ownerJid || inst?.owner || inst?.instance?.owner || null;
+  const rawNumber: string | null =
+    inst?.number || inst?.instance?.number || null;
+
+  const phone =
+    (ownerJid ? phoneFromWhatsAppJid(ownerJid) : null) ||
+    (rawNumber ? normalizePhoneE164(rawNumber, '') : null);
+
+  return { connected: true, phone };
 }
 
 /**
