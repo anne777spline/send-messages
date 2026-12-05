@@ -113,10 +113,107 @@ export async function fetchInstanceQR(instanceName: string): Promise<any> {
  */
 export async function deleteInstance(instanceName: string): Promise<any> {
   const res = await evolutionFetch(
-    `${EVOLUTION_URL}/instance/delete/${instanceName}`,
+    `${EVOLUTION_URL}/instance/delete/${encodeURIComponent(instanceName)}`,
     { method: 'DELETE', headers: evolutionHeaders() }
   );
   return parseEvolutionResponse(res);
+}
+
+/**
+ * Cierra la sesión de WhatsApp de una instancia sin borrarla de Evolution API.
+ * Devuelve true si cerró sesión o ya estaba desconectada (404).
+ */
+export async function logoutInstance(instanceName: string): Promise<boolean> {
+  const res = await evolutionFetch(
+    `${EVOLUTION_URL}/instance/logout/${encodeURIComponent(instanceName)}`,
+    { method: 'DELETE', headers: evolutionHeaders() }
+  );
+  if (res.status === 404) return true;
+  await parseEvolutionResponse(res);
+  return true;
+}
+
+export type SocketProbeResult =
+  | { alive: true }
+  | { alive: false; confirmedDisconnected: true; reason: string }
+  | { alive: false; confirmedDisconnected: false; reason: string };
+
+/**
+ * Verifica el socket real de Baileys con una consulta de solo lectura
+ * (POST /chat/whatsappNumbers, envía 0 mensajes).
+ *
+ * Distingue explícitamente entre:
+ * - Desconexión confirmada del socket (428 Connection Closed, loggedOut, Unauthorized)
+ * - Error transitorio de red / API (timeout, 502/503/504, fallo de red)
+ */
+export async function probeWhatsAppSocket(
+  instanceName: string,
+  probeNumberDigits: string = '971500000000'
+): Promise<SocketProbeResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6_000);
+
+  try {
+    const cleanDigits = probeNumberDigits.replace(/\D/g, '') || '971500000000';
+    const res = await fetch(
+      `${EVOLUTION_URL}/chat/whatsappNumbers/${encodeURIComponent(instanceName)}`,
+      {
+        method: 'POST',
+        headers: evolutionHeaders(),
+        body: JSON.stringify({ numbers: [cleanDigits] }),
+        signal: controller.signal,
+      }
+    );
+
+    const text = await res.text();
+    if (res.ok) {
+      return { alive: true };
+    }
+
+    let body: any = text;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // keep raw text
+    }
+
+    const boomCode = Number(body?.output?.statusCode ?? body?.statusCode ?? 0);
+    const serialized = (typeof body === 'string' ? body : JSON.stringify(body)).toLowerCase();
+
+    const isConfirmedSocketDeath =
+      res.status === 404 ||
+      res.status === 428 ||
+      boomCode === 428 ||
+      boomCode === 401 ||
+      serialized.includes('connection closed') ||
+      serialized.includes('logged out') ||
+      serialized.includes('loggedout') ||
+      serialized.includes('not connected') ||
+      serialized.includes('instance not found');
+
+    if (isConfirmedSocketDeath) {
+      return {
+        alive: false,
+        confirmedDisconnected: true,
+        reason: body?.output?.message || `HTTP ${res.status}: socket closed`,
+      };
+    }
+
+    // 5xx / rate limit / gateway errors are transient, NOT confirmed disconnections
+    return {
+      alive: false,
+      confirmedDisconnected: false,
+      reason: `Transient Evolution API response (${res.status})`,
+    };
+  } catch (err: any) {
+    return {
+      alive: false,
+      confirmedDisconnected: false,
+      reason: err?.name === 'AbortError' ? 'Socket probe timed out' : err?.message || 'Network error',
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export const REFERRAL_WEBHOOK_EVENTS = [

@@ -90,7 +90,7 @@ export default function ReferralSettingsCard({
     }
   }, [settings, connectedWhatsappPhone]);
 
-  const isWaConnected = liveConnected || waStatus === 'connected';
+  const isWaConnected = Boolean(liveConnected);
   const normalizedTypedBrokerPhone = normalizeQuickDigits(brokerPhone);
   const directChatNumberMismatch =
     referralMode === 'DIRECT_CHAT' &&

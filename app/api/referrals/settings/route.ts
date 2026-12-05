@@ -7,9 +7,12 @@ import {
   configureInstanceReferralWebhook,
   extractWhatsAppInviteCode,
   fetchGroupInviteInfo,
-  getConnectedInstancePhone,
   WebhookSyncResult,
 } from '@/lib/evolutionApi';
+import {
+  checkTenantWhatsAppHealth,
+  getActiveTenantInstance,
+} from '@/lib/whatsappHealth';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
@@ -45,7 +48,7 @@ export async function GET() {
 
   const admin = createServerSupabase();
 
-  const [{ data: settings, error: settingsErr }, { data: waInstance }] = await Promise.all([
+  const [{ data: settings, error: settingsErr }, health] = await Promise.all([
     admin
       .from('tenant_referral_settings')
       .select(
@@ -53,28 +56,11 @@ export async function GET() {
       )
       .eq('tenant_id', tenant.tenantId)
       .maybeSingle(),
-    admin
-      .from('tenant_whatsapp_instances')
-      .select('instance_name, status, connected_at, last_checked_at')
-      .eq('tenant_id', tenant.tenantId)
-      .maybeSingle(),
+    checkTenantWhatsAppHealth(tenant.tenantId),
   ]);
 
   if (settingsErr) {
     return NextResponse.json({ error: settingsErr.message }, { status: 500, headers: NO_STORE_HEADERS });
-  }
-
-  let connectedWhatsappPhone: string | null = null;
-  let liveConnected = waInstance?.status === 'connected';
-
-  if (waInstance?.instance_name) {
-    try {
-      const live = await getConnectedInstancePhone(waInstance.instance_name);
-      liveConnected = live.connected;
-      connectedWhatsappPhone = live.phone;
-    } catch {
-      // Fail-open on GET so dashboard still renders when Evolution is momentarily unreachable
-    }
   }
 
   return NextResponse.json(
@@ -82,9 +68,12 @@ export async function GET() {
       success: true,
       settings: settings || null,
       whatsapp: {
-        ...(waInstance || { instance_name: tenant.tenantSlug, status: 'not_created' }),
-        live_connected: liveConnected,
-        connected_phone: connectedWhatsappPhone,
+        instance_name: health.instanceName,
+        status: health.status,
+        live_connected: health.liveConnected,
+        is_ghost: health.isGhost,
+        degraded: health.degraded,
+        connected_phone: health.connectedPhone,
       },
       webhookEnvConfigured: Boolean(
         process.env.N8N_GROUP_JOIN_WEBHOOK_URL?.trim() && process.env.N8N_WEBHOOK_SECRET?.trim()
@@ -132,12 +121,8 @@ export async function PUT(request: Request) {
   } = parsed.data;
 
   const admin = createServerSupabase();
-  const [{ data: waInstance }, { data: existingSettings }] = await Promise.all([
-    admin
-      .from('tenant_whatsapp_instances')
-      .select('instance_name, status')
-      .eq('tenant_id', tenant.tenantId)
-      .maybeSingle(),
+  const [waInstance, { data: existingSettings }] = await Promise.all([
+    getActiveTenantInstance(admin, tenant.tenantId),
     admin
       .from('tenant_referral_settings')
       .select('whatsapp_group_invite_url, whatsapp_group_jid, whatsapp_group_name, broker_whatsapp_number')
@@ -145,7 +130,7 @@ export async function PUT(request: Request) {
       .maybeSingle(),
   ]);
 
-  const instanceName = waInstance?.instance_name || tenant.tenantSlug;
+  const instanceName = waInstance?.instance_name || null;
 
   let resolvedInviteUrl: string | null =
     whatsapp_group_invite_url?.trim() || existingSettings?.whatsapp_group_invite_url || null;
@@ -176,7 +161,7 @@ export async function PUT(request: Request) {
     }
 
     // Auto-resolve Group JID and name via Evolution API when connected and JID not manually supplied
-    if (!resolvedJid && waInstance?.status === 'connected') {
+    if (!resolvedJid && instanceName && waInstance?.status === 'connected') {
       try {
         const info = await fetchGroupInviteInfo(instanceName, cleanInvite);
         resolvedJid = info.id;
@@ -199,9 +184,9 @@ export async function PUT(request: Request) {
     }
   } else {
     // STRICT VALIDATION FOR DIRECT_CHAT:
-    // Do NOT allow DIRECT_CHAT activation unless WhatsApp is connected AND
-    // broker_whatsapp_number matches the actual connected Evolution instance number.
-    if (!waInstance?.instance_name) {
+    // Do NOT allow DIRECT_CHAT activation unless the centralized live socket check confirms
+    // WhatsApp is connected AND broker_whatsapp_number matches the connected instance phone.
+    if (!instanceName) {
       return NextResponse.json(
         {
           error:
@@ -211,10 +196,9 @@ export async function PUT(request: Request) {
       );
     }
 
-    let liveCheck: { connected: boolean; phone: string | null };
-    try {
-      liveCheck = await getConnectedInstancePhone(waInstance.instance_name);
-    } catch {
+    const health = await checkTenantWhatsAppHealth(tenant.tenantId, { forceFresh: true });
+
+    if (health.degraded) {
       return NextResponse.json(
         {
           error:
@@ -224,11 +208,12 @@ export async function PUT(request: Request) {
       );
     }
 
-    if (!liveCheck.connected || !liveCheck.phone) {
+    if (!health.liveConnected || !health.connectedPhone) {
       return NextResponse.json(
         {
-          error:
-            'Your WhatsApp instance must be connected (online) to activate Direct Chat mode so incoming referral messages can be attributed.',
+          error: health.isGhost
+            ? 'Your WhatsApp session was disconnected on your phone. Please reconnect WhatsApp in Property Outreach before activating Direct Chat.'
+            : 'Your WhatsApp instance must be connected (online) to activate Direct Chat mode so incoming referral messages can be attributed.',
         },
         { status: 400, headers: NO_STORE_HEADERS }
       );
@@ -236,7 +221,7 @@ export async function PUT(request: Request) {
 
     const inputPhone = broker_whatsapp_number?.trim()
       ? normalizePhoneE164(broker_whatsapp_number, '971')
-      : liveCheck.phone;
+      : health.connectedPhone;
 
     if (!inputPhone) {
       return NextResponse.json(
@@ -245,17 +230,17 @@ export async function PUT(request: Request) {
       );
     }
 
-    if (inputPhone !== liveCheck.phone) {
+    if (inputPhone !== health.connectedPhone) {
       return NextResponse.json(
         {
-          error: `Direct Chat cannot be activated with ${inputPhone} because your connected WhatsApp instance is ${liveCheck.phone}. Both numbers must match so incoming messages are attributed correctly.`,
-          connected_phone: liveCheck.phone,
+          error: `Direct Chat cannot be activated with ${inputPhone} because your connected WhatsApp instance is ${health.connectedPhone}. Both numbers must match so incoming messages are attributed correctly.`,
+          connected_phone: health.connectedPhone,
         },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    resolvedBrokerPhone = liveCheck.phone;
+    resolvedBrokerPhone = health.connectedPhone;
   }
 
   const welcomeText =

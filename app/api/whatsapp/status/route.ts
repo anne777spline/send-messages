@@ -1,51 +1,49 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedTenant, isAuthError } from '@/lib/auth';
-import { createServerSupabase } from '@/lib/supabaseServer';
-import { getInstanceStatus, EvolutionApiError } from '@/lib/evolutionApi';
+import { checkTenantWhatsAppHealth } from '@/lib/whatsappHealth';
 
-export async function GET() {
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+  Pragma: 'no-cache',
+};
+
+export async function GET(request: Request) {
   let tenant;
   try {
     tenant = await getAuthenticatedTenant();
   } catch (e) {
     if (isAuthError(e)) {
-      return NextResponse.json({ error: e.message }, { status: e.status });
+      return NextResponse.json({ error: e.message }, { status: e.status, headers: NO_STORE_HEADERS });
     }
-    return NextResponse.json({ error: 'Authentication failed' }, { status: 401 });
+    return NextResponse.json({ error: 'Authentication failed' }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   try {
-    const instanceName = tenant.tenantSlug;
-    const evolutionStatus = await getInstanceStatus(instanceName);
+    const { searchParams } = new URL(request.url);
+    const forceFresh = searchParams.get('fresh') === '1';
 
-    const newStatus =
-      evolutionStatus === null
-        ? 'not_created'
-        : (evolutionStatus as any)?.instance?.state === 'open'
-        ? 'connected'
-        : 'disconnected';
+    const health = await checkTenantWhatsAppHealth(tenant.tenantId, {
+      forceFresh,
+      checkPending: true,
+    });
 
-    // Sincronizar DB con estado real de Evolution
-    if (evolutionStatus !== null) {
-      const admin = createServerSupabase();
-      await admin
-        .from('tenant_whatsapp_instances')
-        .update({
-          status: newStatus,
-          last_checked_at: new Date().toISOString(),
-          ...(newStatus === 'connected' ? { qr_code: null, qr_expires_at: null } : {}),
-        })
-        .eq('tenant_id', tenant.tenantId);
-    }
-
-    return NextResponse.json({ status: newStatus, instanceName });
-  } catch (e) {
-    if (e instanceof EvolutionApiError) {
-      return NextResponse.json(
-        { error: 'WhatsApp service unavailable' },
-        { status: 502 }
-      );
-    }
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      {
+        status: health.status,
+        instanceName: health.instanceName,
+        pendingInstanceName: health.pendingInstanceName,
+        liveConnected: health.liveConnected,
+        isGhost: health.isGhost,
+        degraded: health.degraded,
+        connectedPhone: health.connectedPhone,
+        reason: health.reason || null,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
+  } catch (e: any) {
+    return NextResponse.json(
+      { error: e?.message || 'WhatsApp service unavailable' },
+      { status: 502, headers: NO_STORE_HEADERS }
+    );
   }
 }

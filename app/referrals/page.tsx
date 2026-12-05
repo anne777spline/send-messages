@@ -956,7 +956,7 @@ export default function ReferralsPage() {
           <section className={`xl:col-span-7 rounded-2xl p-6 border flex flex-col space-y-5 ${cardSurface}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div
-                className={`inline-flex p-1 rounded-xl border text-sm font-medium self-start ${
+                className={`inline-flex w-full sm:w-auto p-1 rounded-xl border text-xs sm:text-sm font-medium self-start ${
                   isDark
                     ? 'bg-[#181818] border-white/[0.08]'
                     : 'bg-slate-900/[0.04] border-slate-900/[0.06]'
@@ -965,7 +965,7 @@ export default function ReferralsPage() {
                 <button
                   type="button"
                   onClick={() => setActivityTab('referrals')}
-                  className={`h-8 px-3.5 rounded-lg inline-flex items-center transition cursor-pointer ${
+                  className={`flex-1 sm:flex-initial min-h-[34px] py-1.5 px-3 sm:px-3.5 rounded-lg inline-flex items-center justify-center text-center leading-tight transition cursor-pointer ${
                     activityTab === 'referrals'
                       ? 'bg-[#89c900] text-[#0a0a0a] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                       : isDark
@@ -978,7 +978,7 @@ export default function ReferralsPage() {
                 <button
                   type="button"
                   onClick={() => setActivityTab('diagnostics')}
-                  className={`h-8 px-3.5 rounded-lg inline-flex items-center gap-2 transition cursor-pointer ${
+                  className={`flex-1 sm:flex-initial min-h-[34px] py-1.5 px-3 sm:px-3.5 rounded-lg inline-flex items-center justify-center text-center leading-tight gap-2 transition cursor-pointer ${
                     activityTab === 'diagnostics'
                       ? 'bg-[#89c900] text-[#0a0a0a] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                       : isDark
@@ -989,7 +989,7 @@ export default function ReferralsPage() {
                   <span>Review &amp; Unresolved ({diagnostics.length})</span>
                   {(summary.unresolved_lid_count > 0 || (summary.pending_review_count ?? 0) > 0) &&
                     activityTab !== 'diagnostics' && (
-                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                      <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
                     )}
                 </button>
               </div>

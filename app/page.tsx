@@ -132,6 +132,9 @@ export default function Home() {
 
   // WhatsApp Connection State
   const [waStatus, setWaStatus] = useState<WhatsAppStatus>('not_created');
+  const [waChecking, setWaChecking] = useState<boolean>(true);
+  const [waDegraded, setWaDegraded] = useState<boolean>(false);
+  const [waDisconnecting, setWaDisconnecting] = useState<boolean>(false);
   const [waInstanceName, setWaInstanceName] = useState<string>('');
   const [waQrCode, setWaQrCode] = useState<string | null>(null);
   const [waQrExpiresAt, setWaQrExpiresAt] = useState<number | null>(null);
@@ -235,12 +238,15 @@ export default function Home() {
   }, [supabase]);
 
   // 2. Fetch WhatsApp Status
-  const checkWhatsAppStatus = useCallback(async () => {
+  const checkWhatsAppStatus = useCallback(async (forceFresh = false) => {
     try {
-      const res = await fetch('/api/whatsapp/status');
+      const res = await fetch(forceFresh ? '/api/whatsapp/status?fresh=1' : '/api/whatsapp/status', {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.instanceName) setWaInstanceName(data.instanceName);
+        setWaDegraded(Boolean(data.degraded));
 
         // Si hay un QR activo mostrándose, solo actualizar si ya se conectó
         // (evita que el polling borre el QR antes de que el usuario lo escanee)
@@ -252,22 +258,28 @@ export default function Home() {
         if (data.status === 'connected') {
           setWaQrCode(null);
           setWaQrExpiresAt(null);
+          setWaError(null);
         }
+      } else {
+        setWaDegraded(true);
       }
     } catch (err) {
       console.error('Error fetching WhatsApp status:', err);
+      setWaDegraded(true);
+    } finally {
+      setWaChecking(false);
     }
   }, []);
 
   // 3. Polling WhatsApp Status when connecting
   useEffect(() => {
     if (!session) return;
-    checkWhatsAppStatus();
+    checkWhatsAppStatus(false);
 
     let interval: NodeJS.Timeout | null = null;
     if (waStatus === 'connecting') {
       interval = setInterval(() => {
-        checkWhatsAppStatus();
+        checkWhatsAppStatus(true);
       }, 5000);
     }
 
@@ -325,6 +337,31 @@ export default function Home() {
       setWaStatus('error');
     } finally {
       setWaLoading(false);
+    }
+  };
+
+  const handleDisconnectWhatsApp = async () => {
+    const ok = window.confirm(
+      'Disconnect your WhatsApp session? You can re-link anytime by scanning a new QR code.'
+    );
+    if (!ok) return;
+
+    setWaDisconnecting(true);
+    setWaError(null);
+    try {
+      const res = await fetch('/api/whatsapp/disconnect', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to disconnect WhatsApp');
+      }
+      setWaStatus('disconnected');
+      setWaQrCode(null);
+      setWaQrExpiresAt(null);
+      setWaDegraded(false);
+    } catch (err: any) {
+      setWaError(err.message || 'Error disconnecting WhatsApp');
+    } finally {
+      setWaDisconnecting(false);
     }
   };
 
@@ -909,7 +946,14 @@ export default function Home() {
                   <h2 className={`text-lg font-semibold tracking-[-0.015em] leading-[26px] ${isDark ? 'text-white' : 'text-slate-950'}`}>
                     WhatsApp Connection
                   </h2>
-                  {waStatus === 'connected' ? (
+                  {waChecking ? (
+                    <span
+                      className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border flex items-center gap-1.5 ${isDark ? 'bg-white/[0.06] text-[#a3a3a3] border-white/[0.08]' : 'bg-slate-100 text-slate-600 border-slate-200'}`}
+                    >
+                      <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
+                      <span>Checking...</span>
+                    </span>
+                  ) : waStatus === 'connected' ? (
                     <span className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border flex items-center gap-1.5 ${isDark ? 'bg-[#89c900]/15 text-[#d8e454] border-[#89c900]/30' : 'bg-[#89c900]/15 text-[#4b7000] border-[#4b7000]/25'}`}>
                       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isDark ? 'bg-[#89c900]' : 'bg-[#4b7000]'}`} />
                       <span>Connected</span>
@@ -953,6 +997,13 @@ export default function Home() {
                   </div>
                 )}
 
+                {waDegraded && (
+                  <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs text-amber-600 dark:text-amber-300 flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                    <span>WhatsApp service is temporarily slow or unreachable. Retrying will confirm your live status.</span>
+                  </div>
+                )}
+
                 {waError && (
                   <div className="p-2 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-500 flex items-start gap-1.5">
                     <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 text-red-500 mt-0.5" />
@@ -960,37 +1011,55 @@ export default function Home() {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={handleConnectWhatsApp}
-                  disabled={waLoading}
-                  className={`w-full h-10 font-medium px-4 rounded-[10px] text-sm flex items-center justify-center gap-2 transition cursor-pointer border ${isDark
-                    ? 'bg-[#2a2a2a] hover:bg-[#333333] border-white/[0.10] text-white'
-                    : 'bg-slate-900 hover:bg-black text-white border-transparent'
-                    }`}
-                >
-                  {waLoading ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin text-blue-400" />
-                      <span>Connecting...</span>
-                    </>
-                  ) : waStatus === 'connected' ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 text-white" />
-                      <span>WhatsApp Linked (Refresh)</span>
-                    </>
-                  ) : waStatus === 'connecting' ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 text-blue-400" />
-                      <span>Refresh QR Code</span>
-                    </>
-                  ) : (
-                    <>
-                      <Smartphone className="w-4 h-4 text-white" />
-                      <span>Link WhatsApp Account</span>
-                    </>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleConnectWhatsApp}
+                    disabled={waLoading || waDisconnecting}
+                    className={`flex-1 h-10 font-medium px-4 rounded-[10px] text-sm flex items-center justify-center gap-2 transition cursor-pointer border ${isDark
+                      ? 'bg-[#2a2a2a] hover:bg-[#333333] border-white/[0.10] text-white'
+                      : 'bg-slate-900 hover:bg-black text-white border-transparent'
+                      }`}
+                  >
+                    {waLoading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin text-blue-400" />
+                        <span>Connecting...</span>
+                      </>
+                    ) : waStatus === 'connected' ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 text-white" />
+                        <span>Refresh Status</span>
+                      </>
+                    ) : waStatus === 'connecting' ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 text-blue-400" />
+                        <span>Refresh QR Code</span>
+                      </>
+                    ) : (
+                      <>
+                        <Smartphone className="w-4 h-4 text-white" />
+                        <span>Link WhatsApp Account</span>
+                      </>
+                    )}
+                  </button>
+
+                  {waStatus === 'connected' && (
+                    <button
+                      type="button"
+                      onClick={handleDisconnectWhatsApp}
+                      disabled={waDisconnecting || waLoading}
+                      className={`h-10 px-3.5 rounded-[10px] text-sm font-medium border transition cursor-pointer disabled:opacity-50 ${
+                        isDark
+                          ? 'bg-[#181818] border-white/[0.10] text-[#a3a3a3] hover:text-red-400 hover:border-red-500/40'
+                          : 'bg-white border-slate-900/[0.10] text-slate-600 hover:text-red-600 hover:border-red-300'
+                      }`}
+                      title="Log out WhatsApp session"
+                    >
+                      {waDisconnecting ? 'Disconnecting...' : 'Disconnect'}
+                    </button>
                   )}
-                </button>
+                </div>
               </div>
 
               <div className={`border-t ${isDark ? 'border-white/[0.06]' : 'border-slate-900/[0.06]'}`} />

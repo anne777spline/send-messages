@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedTenant, isAuthError } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabaseServer';
+import { checkTenantWhatsAppHealth } from '@/lib/whatsappHealth';
 
 export async function POST(request: Request) {
   // 1. Autenticar
@@ -16,19 +17,31 @@ export async function POST(request: Request) {
 
   const admin = createServerSupabase();
 
-  // 2. Verificar instancia conectada para ESTE tenant
-  const { data: instance } = await admin
-    .from('tenant_whatsapp_instances')
-    .select('instance_name, status')
-    .eq('tenant_id', tenant.tenantId)
-    .single();
+  // 2. Verificar salud REAL del socket de WhatsApp para ESTE tenant (vía servicio centralizado)
+  const health = await checkTenantWhatsAppHealth(tenant.tenantId);
 
-  if (!instance || instance.status !== 'connected') {
+  if (health.degraded) {
     return NextResponse.json(
-      { error: 'WhatsApp is not connected for this account. Please connect first.' },
+      {
+        error:
+          'WhatsApp service is temporarily unreachable. Your session was not disconnected — please retry in a moment.',
+      },
+      { status: 503 }
+    );
+  }
+
+  if (!health.liveConnected || !health.instanceName) {
+    return NextResponse.json(
+      {
+        error: health.isGhost
+          ? 'Your WhatsApp session was disconnected on your phone. Please click "Link WhatsApp Account" to reconnect.'
+          : 'WhatsApp is not connected for this account. Please link your WhatsApp first.',
+      },
       { status: 400 }
     );
   }
+
+  const instance = { instance_name: health.instanceName, status: 'connected' };
 
   const body = await request.json();
   const { area, building, phoneSearch, template, selectedIds } = body;
