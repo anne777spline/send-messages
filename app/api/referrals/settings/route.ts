@@ -7,12 +7,16 @@ import {
   configureInstanceReferralWebhook,
   extractWhatsAppInviteCode,
   fetchGroupInviteInfo,
+  getConnectedInstancePhone,
   WebhookSyncResult,
 } from '@/lib/evolutionApi';
 import {
   checkTenantWhatsAppHealth,
   getActiveTenantInstance,
+  invalidateTenantHealthCache,
 } from '@/lib/whatsappHealth';
+
+export const maxDuration = 30;
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
@@ -208,7 +212,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    if (!health.liveConnected || !health.connectedPhone) {
+    if (!health.liveConnected) {
       return NextResponse.json(
         {
           error: health.isGhost
@@ -219,9 +223,48 @@ export async function PUT(request: Request) {
       );
     }
 
+    // Resolve and cache the connected phone number (fast if cached, single Evolution lookup if not)
+    let verifiedConnectedPhone = health.connectedPhone;
+    if (!verifiedConnectedPhone) {
+      try {
+        const live = await getConnectedInstancePhone(instanceName);
+        if (live.connected && live.phone) {
+          verifiedConnectedPhone = live.phone;
+          const nextEvoData = {
+            ...(waInstance?.evolution_data || {}),
+            connected_phone: live.phone,
+            connected_phone_instance: instanceName,
+          };
+          await admin
+            .from('tenant_whatsapp_instances')
+            .update({ evolution_data: nextEvoData })
+            .eq('tenant_id', tenant.tenantId);
+          invalidateTenantHealthCache(tenant.tenantId);
+        }
+      } catch {
+        return NextResponse.json(
+          {
+            error:
+              'Could not verify your connected WhatsApp phone number right now. Please try again in a moment.',
+          },
+          { status: 503, headers: NO_STORE_HEADERS }
+        );
+      }
+    }
+
+    if (!verifiedConnectedPhone) {
+      return NextResponse.json(
+        {
+          error:
+            'Could not determine the phone number of your connected WhatsApp instance. Please wait a moment and try again.',
+        },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
     const inputPhone = broker_whatsapp_number?.trim()
       ? normalizePhoneE164(broker_whatsapp_number, '971')
-      : health.connectedPhone;
+      : verifiedConnectedPhone;
 
     if (!inputPhone) {
       return NextResponse.json(
@@ -230,17 +273,17 @@ export async function PUT(request: Request) {
       );
     }
 
-    if (inputPhone !== health.connectedPhone) {
+    if (inputPhone !== verifiedConnectedPhone) {
       return NextResponse.json(
         {
-          error: `Direct Chat cannot be activated with ${inputPhone} because your connected WhatsApp instance is ${health.connectedPhone}. Both numbers must match so incoming messages are attributed correctly.`,
-          connected_phone: health.connectedPhone,
+          error: `Direct Chat cannot be activated with ${inputPhone} because your connected WhatsApp instance is ${verifiedConnectedPhone}. Both numbers must match so incoming messages are attributed correctly.`,
+          connected_phone: verifiedConnectedPhone,
         },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    resolvedBrokerPhone = health.connectedPhone;
+    resolvedBrokerPhone = verifiedConnectedPhone;
   }
 
   const welcomeText =

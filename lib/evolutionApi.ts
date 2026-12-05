@@ -354,10 +354,23 @@ export async function getConnectedInstancePhone(instanceName: string): Promise<{
   connected: boolean;
   phone: string | null;
 }> {
-  const res = await evolutionFetch(
-    `${EVOLUTION_URL}/instance/fetchInstances?instanceName=${encodeURIComponent(instanceName)}`,
-    { headers: evolutionHeaders() }
-  );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 22_000);
+
+  let res: Response;
+  try {
+    res = await fetch(
+      `${EVOLUTION_URL}/instance/fetchInstances?instanceName=${encodeURIComponent(instanceName)}`,
+      { headers: evolutionHeaders(), signal: controller.signal }
+    );
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new EvolutionApiError('Evolution API fetchInstances timed out', 504);
+    }
+    throw new EvolutionApiError(`Evolution API network error: ${err?.message}`, 503);
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (res.status === 404) {
     return { connected: false, phone: null };

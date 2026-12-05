@@ -100,7 +100,7 @@ export default function ReferralSettingsCard({
 
   const directChatBlocked =
     referralMode === 'DIRECT_CHAT' &&
-    (!isWaConnected || !connectedWhatsappPhone || directChatNumberMismatch);
+    (!isWaConnected || directChatNumberMismatch || !normalizedTypedBrokerPhone);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -475,7 +475,7 @@ export default function ReferralSettingsCard({
                 </div>
               </div>
 
-              {(!isWaConnected || !connectedWhatsappPhone) && (
+              {!isWaConnected && (
                 <div
                   className={`p-3.5 rounded-xl text-sm border flex items-start gap-2.5 ${
                     isDark

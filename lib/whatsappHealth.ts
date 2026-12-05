@@ -1,7 +1,6 @@
 import { createServerSupabase } from '@/lib/supabaseServer';
 import {
   getInstanceStatus,
-  getConnectedInstancePhone,
   probeWhatsAppSocket,
   logoutInstance,
   configureInstanceReferralWebhook,
@@ -20,6 +19,7 @@ export interface TenantWhatsAppRow {
   qr_code: string | null;
   qr_expires_at: string | null;
   rotation_lock_until: string | null;
+  evolution_data?: Record<string, any> | null;
 }
 
 export type LiveInstanceState =
@@ -66,7 +66,7 @@ export async function getActiveTenantInstance(
   const { data, error } = await admin
     .from('tenant_whatsapp_instances')
     .select(
-      'tenant_id, instance_name, pending_instance_name, status, connected_at, last_checked_at, qr_code, qr_expires_at, rotation_lock_until'
+      'tenant_id, instance_name, pending_instance_name, status, connected_at, last_checked_at, qr_code, qr_expires_at, rotation_lock_until, evolution_data'
     )
     .eq('tenant_id', tenantId)
     .maybeSingle();
@@ -76,7 +76,7 @@ export async function getActiveTenantInstance(
     if (error.message?.includes('pending_instance_name') || error.message?.includes('rotation_lock_until')) {
       const { data: legacy } = await admin
         .from('tenant_whatsapp_instances')
-        .select('tenant_id, instance_name, status, connected_at, last_checked_at, qr_code, qr_expires_at')
+        .select('tenant_id, instance_name, status, connected_at, last_checked_at, qr_code, qr_expires_at, evolution_data')
         .eq('tenant_id', tenantId)
         .maybeSingle();
       if (!legacy) return null;
@@ -151,19 +151,11 @@ export async function checkInstanceHealthDirect(
     };
   }
 
-  // Live socket confirmed alive -> best-effort read of owner phone number
-  let connectedPhone: string | null = null;
-  try {
-    const info = await getConnectedInstancePhone(instanceName);
-    connectedPhone = info.phone;
-  } catch {
-    // Non-blocking: socket is already confirmed alive
-  }
-
+  // Live socket confirmed alive (~400ms total; never blocks on slow fetchInstances)
   return {
     state: 'connected',
     confirmed: true,
-    connectedPhone,
+    connectedPhone: null,
   };
 }
 
@@ -326,6 +318,12 @@ export async function checkTenantWhatsAppHealth(
         })
         .eq('tenant_id', tenantId);
 
+      const cachedPhone =
+        row.evolution_data?.connected_phone_instance === row.instance_name &&
+        typeof row.evolution_data?.connected_phone === 'string'
+          ? row.evolution_data.connected_phone
+          : null;
+
       const res: TenantWhatsAppHealth = {
         status: 'connected',
         instanceName: row.instance_name,
@@ -333,7 +331,7 @@ export async function checkTenantWhatsAppHealth(
         liveConnected: true,
         isGhost: false,
         degraded: false,
-        connectedPhone: direct.connectedPhone,
+        connectedPhone: cachedPhone,
       };
       healthCache.set(tenantId, { value: res, expiresAt: Date.now() + HEALTH_CACHE_TTL_MS });
       return res;
