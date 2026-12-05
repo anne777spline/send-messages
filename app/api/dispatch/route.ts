@@ -17,8 +17,8 @@ export async function POST(request: Request) {
 
   const admin = createServerSupabase();
 
-  // 2. Verificar salud REAL del socket de WhatsApp para ESTE tenant (vía servicio centralizado)
-  const health = await checkTenantWhatsAppHealth(tenant.tenantId);
+  // 2. Verificar salud REAL del socket de WhatsApp para ESTE tenant (con wake + reintentos)
+  const health = await checkTenantWhatsAppHealth(tenant.tenantId, { verifySocket: true });
 
   if (health.degraded) {
     return NextResponse.json(

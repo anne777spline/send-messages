@@ -151,7 +151,9 @@ export async function connectOrRotateTenantWhatsApp(
 
     // Case 1: Check if a pending replacement instance already exists
     if (row.pending_instance_name) {
-      const pendingHealth = await checkInstanceHealthDirect(row.pending_instance_name);
+      const pendingHealth = await checkInstanceHealthDirect(row.pending_instance_name, {
+        verifySocket: true,
+      });
       if (pendingHealth.state === 'connected') {
         const wh = await syncAndVerifyInstanceWebhook(admin, tenantId, row.pending_instance_name);
         if (!wh.ok) {
@@ -217,8 +219,10 @@ export async function connectOrRotateTenantWhatsApp(
       // If pending instance itself is ghost/corrupted/missing, fall through to create a fresh replacement
     }
 
-    // Case 2: Check active instance health
-    const activeHealth = await checkInstanceHealthDirect(row.instance_name);
+    // Case 2: Check active instance health (deep socket check on explicit connect/refresh)
+    const activeHealth = await checkInstanceHealthDirect(row.instance_name, {
+      verifySocket: true,
+    });
 
     if (activeHealth.state === 'transient_error') {
       throw new EvolutionApiError(

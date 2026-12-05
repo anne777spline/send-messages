@@ -1,6 +1,7 @@
 import { createServerSupabase } from '@/lib/supabaseServer';
 import {
   getInstanceStatus,
+  fetchInstanceQR,
   probeWhatsAppSocket,
   logoutInstance,
   configureInstanceReferralWebhook,
@@ -93,14 +94,19 @@ export async function getActiveTenantInstance(
 }
 
 /**
- * Probes a single Evolution instance:
- * 1) Checks connectionState
- * 2) When Evolution reports "open", runs the read-only socket probe (POST /chat/whatsappNumbers)
- *    to catch ghost "open" sessions (428 Connection Closed) without sending any messages.
+ * Checks an Evolution instance:
+ * - When `verifySocket` is false (default for passive UI status reads): trusts `connectionState === 'open'`
+ *   so routine 2-4s Baileys WebSocket keepalive refreshes or phone sleep NEVER cause false disconnects.
+ * - When `verifySocket` is true (used on outbound dispatch, explicit reconnect, or when DB row was
+ *   explicitly marked disconnected): wakes and verifies the Baileys socket across 2 retries before
+ *   declaring `ghost_disconnected`.
  */
 export async function checkInstanceHealthDirect(
-  instanceName: string
+  instanceName: string,
+  options?: { verifySocket?: boolean }
 ): Promise<DirectInstanceHealth> {
+  const verifySocket = options?.verifySocket === true;
+
   let evoStatus: any;
   try {
     evoStatus = await getInstanceStatus(instanceName);
@@ -123,6 +129,14 @@ export async function checkInstanceHealthDirect(
   }
 
   const rawState = String(evoStatus?.instance?.state || '').toLowerCase();
+  if (rawState === 'connecting') {
+    return {
+      state: 'transient_error',
+      confirmed: false,
+      connectedPhone: null,
+      reason: 'Instance is mid-reconnect',
+    };
+  }
   if (rawState !== 'open') {
     return {
       state: 'disconnected',
@@ -132,8 +146,77 @@ export async function checkInstanceHealthDirect(
     };
   }
 
-  // Evolution says "open" -> verify the real Baileys socket
-  const probe = await probeWhatsAppSocket(instanceName);
+  if (!verifySocket) {
+    return {
+      state: 'connected',
+      confirmed: true,
+      connectedPhone: null,
+    };
+  }
+
+  // Evolution says "open" -> verify the real Baileys socket.
+  // IMPORTANT: Baileys sockets naturally cycle keepalive WebSockets for 2-4s periodically.
+  // Never mark a session disconnected on a single 428 blip: wake + retry twice (~4.5s total)
+  // and only declare ghost_disconnected if the socket stays dead across all attempts.
+  let probe = await probeWhatsAppSocket(instanceName);
+  if (probe.alive === false && probe.confirmedDisconnected) {
+    try {
+      const wake = await fetchInstanceQR(instanceName);
+      const returnedNewQr = Boolean((wake as any)?.base64 || (wake as any)?.qrcode?.base64);
+      if (returnedNewQr) {
+        return {
+          state: 'ghost_disconnected',
+          confirmed: true,
+          connectedPhone: null,
+          reason: 'Session requires QR re-pairing',
+        };
+      }
+    } catch {
+      // Ignore wake error and proceed to retry probes
+    }
+
+    const backoffs = [2000, 2500];
+    for (const delayMs of backoffs) {
+      await new Promise((r) => setTimeout(r, delayMs));
+      probe = await probeWhatsAppSocket(instanceName);
+      if (probe.alive) break;
+    }
+
+    if (probe.alive === false) {
+      try {
+        const reStatus: any = await getInstanceStatus(instanceName);
+        if (reStatus === null) {
+          return { state: 'not_created', confirmed: true, connectedPhone: null };
+        }
+        const reState = String(reStatus?.instance?.state || '').toLowerCase();
+        // If Baileys is actively mid-handshake ('connecting'), treat as transient, NOT unlinked
+        if (reState === 'connecting') {
+          return {
+            state: 'transient_error',
+            confirmed: false,
+            connectedPhone: null,
+            reason: 'Socket is reconnecting keepalive',
+          };
+        }
+        if (reState !== 'open') {
+          return {
+            state: 'disconnected',
+            confirmed: true,
+            connectedPhone: null,
+            reason: `State after wake: ${reState}`,
+          };
+        }
+      } catch (err: any) {
+        return {
+          state: 'transient_error',
+          confirmed: false,
+          connectedPhone: null,
+          reason: err?.message || 'Evolution API unavailable on retry',
+        };
+      }
+    }
+  }
+
   if (probe.alive === false) {
     if (probe.confirmedDisconnected) {
       return {
@@ -209,10 +292,11 @@ export async function syncAndVerifyInstanceWebhook(
  */
 export async function checkTenantWhatsAppHealth(
   tenantId: string,
-  options?: { forceFresh?: boolean; checkPending?: boolean }
+  options?: { forceFresh?: boolean; checkPending?: boolean; verifySocket?: boolean }
 ): Promise<TenantWhatsAppHealth> {
-  const forceFresh = options?.forceFresh === true;
+  const forceFresh = options?.forceFresh === true || options?.verifySocket === true;
   const checkPending = options?.checkPending !== false;
+  const verifySocketOption = options?.verifySocket === true;
 
   if (!forceFresh) {
     const cached = healthCache.get(tenantId);
@@ -246,7 +330,9 @@ export async function checkTenantWhatsAppHealth(
 
     // 1. If a replacement instance is pending pairing, check it first and promote only once verified
     if (checkPending && row.pending_instance_name) {
-      const pendingHealth = await checkInstanceHealthDirect(row.pending_instance_name);
+      const pendingHealth = await checkInstanceHealthDirect(row.pending_instance_name, {
+        verifySocket: true,
+      });
       if (pendingHealth.state === 'connected') {
         const webhookCheck = await syncAndVerifyInstanceWebhook(
           admin,
@@ -302,8 +388,13 @@ export async function checkTenantWhatsAppHealth(
       }
     }
 
-    // 2. Check active instance health
-    const direct = await checkInstanceHealthDirect(row.instance_name);
+    // 2. Check active instance health.
+    // Only run deep socket probe when explicitly requested (dispatch/connect) OR when DB row was
+    // already marked disconnected (prevents a ghost 'open' in Evolution from flipping a disconnected row back to connected).
+    const shouldVerifySocket = verifySocketOption || row.status === 'disconnected';
+    const direct = await checkInstanceHealthDirect(row.instance_name, {
+      verifySocket: shouldVerifySocket,
+    });
     const nowIso = new Date().toISOString();
 
     if (direct.state === 'connected') {

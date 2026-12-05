@@ -218,12 +218,10 @@ export async function probeWhatsAppSocket(
 
 export const REFERRAL_WEBHOOK_EVENTS = [
   'GROUP_PARTICIPANTS_UPDATE',
-  'CONNECTION_UPDATE',
 ] as const;
 
 export const DIRECT_CHAT_WEBHOOK_EVENTS = [
   'GROUP_PARTICIPANTS_UPDATE',
-  'CONNECTION_UPDATE',
   'MESSAGES_UPSERT',
 ] as const;
 
