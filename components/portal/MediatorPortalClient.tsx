@@ -227,21 +227,20 @@ export default function MediatorPortalClient({
     }
   };
 
-  const bgClass = darkMode ? 'bg-[#181818] text-white' : 'bg-[#fafafd] text-[#1d1d1f]';
+  const bgClass = darkMode ? 'bg-[#181818] text-white' : 'bg-[#f2f2f7] text-[#1d1d1f]';
   const cardClass = darkMode
     ? 'bg-[#222222] border border-white/[0.08]'
-    : 'bg-white border border-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)]';
-  const mutedText = darkMode ? 'text-[#a3a3a3]' : 'text-[#52525b]';
+    : 'bg-white border border-transparent shadow-[0_2px_10px_rgba(0,0,0,0.03)]';
+  const iconBtnClass = darkMode
+    ? 'bg-[#222222] border border-white/[0.1] text-[#d4d4d4]'
+    : 'bg-white border border-transparent shadow-[0_1px_4px_rgba(0,0,0,0.04)] text-[#1d1d1f]';
+  const mutedText = darkMode ? 'text-[#a3a3a3]' : 'text-[#6e6e73]';
 
   const themeToggleBtn = (
     <button
       type="button"
       onClick={toggleTheme}
-      className={`absolute top-4 right-4 w-10 h-10 rounded-xl flex items-center justify-center border transition-colors ${
-        darkMode
-          ? 'bg-[#222222] border-white/[0.1] text-[#d4d4d4]'
-          : 'bg-white border-black/[0.08] text-[#1d1d1f]'
-      }`}
+      className={`absolute top-4 right-4 w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${iconBtnClass}`}
       aria-label="Toggle theme"
     >
       {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -405,7 +404,7 @@ export default function MediatorPortalClient({
         className={`sticky top-0 z-20 backdrop-blur-md border-b ${
           darkMode
             ? 'bg-[#181818]/90 border-white/[0.08]'
-            : 'bg-[#fafafd]/90 border-black/[0.06]'
+            : 'bg-[#f2f2f7]/90 border-black/[0.04]'
         }`}
       >
         <div className="max-w-md mx-auto px-4 h-16 flex items-center justify-between gap-3">
@@ -436,11 +435,7 @@ export default function MediatorPortalClient({
               type="button"
               onClick={() => fetchPortal(true)}
               disabled={refreshing}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-colors ${
-                darkMode
-                  ? 'bg-[#222222] border-white/[0.1] text-[#d4d4d4]'
-                  : 'bg-white border-black/[0.08] text-[#1d1d1f]'
-              }`}
+              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${iconBtnClass}`}
               aria-label="Refresh data"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
@@ -448,11 +443,7 @@ export default function MediatorPortalClient({
             <button
               type="button"
               onClick={toggleTheme}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-colors ${
-                darkMode
-                  ? 'bg-[#222222] border-white/[0.1] text-[#d4d4d4]'
-                  : 'bg-white border-black/[0.08] text-[#1d1d1f]'
-              }`}
+              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${iconBtnClass}`}
               aria-label="Toggle theme"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -496,7 +487,7 @@ export default function MediatorPortalClient({
             </div>
 
             {/* Always crisp white background around QR for instant camera scanning */}
-            <div className="bg-white rounded-2xl p-4 inline-block border border-black/[0.08] shadow-sm">
+            <div className="bg-white rounded-2xl p-4 inline-block border border-black/[0.04]">
               <img
                 src={`/api/portal/${encodeURIComponent(portalToken)}/qr`}
                 alt="Your permanent referral QR code"
@@ -614,10 +605,10 @@ export default function MediatorPortalClient({
 
       {/* Bottom Native-Style Navigation */}
       <nav
-        className={`fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md ${
+        className={`fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-xl ${
           darkMode
             ? 'bg-[#181818]/95 border-white/[0.08]'
-            : 'bg-white/95 border-black/[0.08]'
+            : 'bg-white/90 border-black/[0.04]'
         }`}
       >
         <div className="max-w-md mx-auto grid grid-cols-2 h-16 px-2">

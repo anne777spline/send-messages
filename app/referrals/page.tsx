@@ -834,11 +834,11 @@ export default function ReferralsPage() {
                             className={`text-xs px-2 py-0.5 rounded-md font-medium ${
                               m.status === 'ACTIVE'
                                 ? isDark
-                                  ? 'bg-[#89c900]/15 text-[#d8e454]'
-                                  : 'bg-[#89c900]/15 text-[#4b7000]'
+                                  ? 'bg-[#2a2a2a] text-[#e5e5e5]'
+                                  : 'bg-slate-100 text-slate-800'
                                 : isDark
-                                ? 'bg-white/[0.06] text-[#a3a3a3]'
-                                : 'bg-slate-100 text-slate-600'
+                                ? 'bg-[#181818] text-[#888888]'
+                                : 'bg-slate-50 text-slate-500'
                             }`}
                           >
                             {m.status === 'ACTIVE' ? 'Active' : 'Inactive'}
@@ -899,7 +899,7 @@ export default function ReferralsPage() {
                       </span>
                       <span>
                         Referrals:{' '}
-                        <strong className={isDark ? 'text-[#89c900]' : 'text-[#4b7000]'}>
+                        <strong className={isDark ? 'text-white' : 'text-slate-900'}>
                           {m.confirmed_referrals}
                         </strong>
                       </span>
@@ -944,11 +944,11 @@ export default function ReferralsPage() {
                           className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
                             m.portal_activated
                               ? isDark
-                                ? 'bg-[#89c900]/15 text-[#d8e454]'
-                                : 'bg-[#89c900]/15 text-[#4b7000]'
+                                ? 'bg-[#252525] text-[#d4d4d4]'
+                                : 'bg-slate-100 text-slate-700'
                               : isDark
-                              ? 'bg-white/[0.06] text-[#a3a3a3]'
-                              : 'bg-slate-100 text-slate-600'
+                              ? 'bg-[#181818] text-[#888888]'
+                              : 'bg-slate-50 text-slate-500'
                           }`}
                           title={
                             m.portal_activated
@@ -1149,10 +1149,10 @@ export default function ReferralsPage() {
                                 <span>Chat</span>
                               </a>
                               <span
-                                className={`text-xs px-2 py-0.5 rounded-md font-medium border ${
+                                className={`text-xs px-2 py-0.5 rounded-md font-medium ${
                                   isDark
-                                    ? 'bg-white/[0.04] text-[#a3a3a3] border-white/[0.08]'
-                                    : 'bg-slate-50 text-slate-600 border-slate-200'
+                                    ? 'bg-white/[0.06] text-[#a3a3a3]'
+                                    : 'bg-slate-100 text-slate-600'
                                 }`}
                               >
                                 {r.channel === 'DIRECT_CHAT' ? 'Direct Chat' : 'Group'}
@@ -1315,8 +1315,8 @@ export default function ReferralsPage() {
                                 ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
                                 : 'bg-amber-50 text-amber-800 border-amber-200'
                               : isDark
-                              ? 'bg-white/[0.06] text-[#d4d4d4] border-white/[0.08]'
-                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                              ? 'bg-white/[0.06] text-[#d4d4d4]'
+                              : 'bg-slate-100 text-slate-700'
                           }`}
                         >
                           {ev.resolution_outcome === 'PROVISIONAL_SINGLE_SCAN'

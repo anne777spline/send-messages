@@ -954,7 +954,7 @@ export default function Home() {
                   </h2>
                   {waChecking ? (
                     <span
-                      className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border flex items-center gap-1.5 ${isDark ? 'bg-white/[0.06] text-[#a3a3a3] border-white/[0.08]' : 'bg-slate-100 text-slate-600 border-slate-200'}`}
+                      className={`text-xs px-2.5 py-0.5 rounded-lg font-medium flex items-center gap-1.5 ${isDark ? 'bg-white/[0.06] text-[#a3a3a3]' : 'bg-slate-100 text-slate-600'}`}
                     >
                       <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
                       <span>Checking...</span>
@@ -971,7 +971,7 @@ export default function Home() {
                     </span>
                   ) : (
                     <span
-                      className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${isDark ? 'bg-white/[0.06] text-[#a3a3a3] border-white/[0.08]' : 'bg-slate-100 text-slate-600 border-slate-200'
+                      className={`text-xs px-2.5 py-0.5 rounded-lg font-medium ${isDark ? 'bg-white/[0.06] text-[#a3a3a3]' : 'bg-slate-100 text-slate-600'
                         }`}
                     >
                       Not Connected
@@ -1578,18 +1578,18 @@ export default function Home() {
                     Properties Found
                   </h2>
                   <span
-                    className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium border tabular-nums ${isDark
-                      ? 'bg-[#161616] text-[#a3a3a3] border-[#2e2e2e]'
-                      : 'bg-slate-100/95 text-slate-600 border-slate-200/80'
+                    className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium tabular-nums ${isDark
+                      ? 'bg-[#161616] text-[#a3a3a3]'
+                      : 'bg-slate-100 text-slate-600'
                       }`}
                   >
                     {results.length.toLocaleString()}
                   </span>
                   {results.length > 0 && (
                     <span
-                      className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium border tabular-nums ${isDark
-                        ? 'bg-[#161616] text-[#a3a3a3] border-[#2e2e2e]'
-                        : 'bg-slate-100/95 text-slate-600 border-slate-200/80'
+                      className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium tabular-nums ${isDark
+                        ? 'bg-[#161616] text-[#a3a3a3]'
+                        : 'bg-slate-100 text-slate-600'
                         }`}
                     >
                       {selectedIds.size} of {results.length} selected

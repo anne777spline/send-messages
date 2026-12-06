@@ -152,7 +152,7 @@ export function InstallAppPrompt({
       className={`rounded-2xl p-4 border flex items-center justify-between gap-3 ${
         darkMode
           ? 'bg-[#222222] border-white/[0.1] text-white'
-          : 'bg-white border-black/[0.08] text-[#1d1d1f]'
+          : 'bg-white border-transparent shadow-[0_2px_10px_rgba(0,0,0,0.03)] text-[#1d1d1f]'
       }`}
     >
       <div className="min-w-0">

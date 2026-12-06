@@ -163,10 +163,10 @@ export default function ReferralSettingsCard({
       ? 'Direct WhatsApp Chat'
       : settings?.whatsapp_group_name || 'Target WhatsApp Group';
 
-  const neutralBadgeCls = `inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
+  const neutralBadgeCls = `inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium ${
     isDark
-      ? 'bg-[#161616] text-[#a3a3a3] border-[#2e2e2e]'
-      : 'bg-slate-100/95 text-slate-600 border-slate-200/80'
+      ? 'bg-[#161616] text-[#a3a3a3]'
+      : 'bg-slate-100 text-slate-600'
   }`;
 
   return (
@@ -274,7 +274,7 @@ export default function ReferralSettingsCard({
               QR Destination Mode
             </label>
             <div
-              className={`inline-flex p-1 rounded-xl border text-sm font-medium ${
+              className={`flex w-full sm:inline-flex sm:w-auto p-1 rounded-xl border text-xs sm:text-sm font-medium ${
                 isDark
                   ? 'bg-[#161616] border-[#2e2e2e]'
                   : 'bg-slate-100/95 border-slate-200/80'
@@ -286,7 +286,7 @@ export default function ReferralSettingsCard({
                   setReferralMode('GROUP');
                   setMessage(null);
                 }}
-                className={`h-9 px-4 rounded-lg inline-flex items-center gap-2 transition cursor-pointer ${
+                className={`flex-1 sm:flex-initial min-h-[36px] py-1.5 px-3 sm:px-4 rounded-lg inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition cursor-pointer ${
                   referralMode === 'GROUP'
                     ? isDark
                       ? 'bg-[#2a2a2a] text-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.10]'
@@ -296,7 +296,7 @@ export default function ReferralSettingsCard({
                     : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
-                <Link2 className={`w-4 h-4 ${referralMode === 'GROUP' ? (isDark ? 'text-[#e5e5e5]' : 'text-slate-700') : (isDark ? 'text-[#888888]' : 'text-slate-400')}`} />
+                <Link2 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${referralMode === 'GROUP' ? (isDark ? 'text-[#e5e5e5]' : 'text-slate-700') : (isDark ? 'text-[#888888]' : 'text-slate-400')}`} />
                 <span>WhatsApp Group</span>
               </button>
               <button
@@ -308,7 +308,7 @@ export default function ReferralSettingsCard({
                   }
                   setMessage(null);
                 }}
-                className={`h-9 px-4 rounded-lg inline-flex items-center gap-2 transition cursor-pointer ${
+                className={`flex-1 sm:flex-initial min-h-[36px] py-1.5 px-3 sm:px-4 rounded-lg inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition cursor-pointer ${
                   referralMode === 'DIRECT_CHAT'
                     ? isDark
                       ? 'bg-[#2a2a2a] text-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.10]'
@@ -318,7 +318,7 @@ export default function ReferralSettingsCard({
                     : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
-                <MessageSquare className={`w-4 h-4 ${referralMode === 'DIRECT_CHAT' ? (isDark ? 'text-[#e5e5e5]' : 'text-slate-700') : (isDark ? 'text-[#888888]' : 'text-slate-400')}`} />
+                <MessageSquare className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${referralMode === 'DIRECT_CHAT' ? (isDark ? 'text-[#e5e5e5]' : 'text-slate-700') : (isDark ? 'text-[#888888]' : 'text-slate-400')}`} />
                 <span>Direct WhatsApp Chat</span>
               </button>
             </div>
