@@ -1573,21 +1573,23 @@ export default function Home() {
                 className={`flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-4 gap-3 ${isDark ? 'border-white/[0.06]' : 'border-slate-900/[0.06]'
                   }`}
               >
-                <div className="flex items-center gap-3">
-                  <h2 className={`text-lg font-semibold tracking-[-0.015em] flex items-center gap-2.5 ${isDark ? 'text-white' : 'text-slate-950'}`}>
-                    <span>Properties Found</span>
-                    <span
-                      className={`text-xs border px-2.5 py-0.5 rounded-lg font-medium tabular-nums ${isDark
-                        ? 'bg-[#89c900]/15 text-[#d8e454] border-[#89c900]/30'
-                        : 'bg-[#89c900]/15 text-[#4b7000] border-[#4b7000]/25'
-                        }`}
-                    >
-                      {results.length.toLocaleString()}
-                    </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className={`text-lg font-semibold tracking-[-0.015em] leading-[26px] ${isDark ? 'text-white' : 'text-slate-950'}`}>
+                    Properties Found
                   </h2>
+                  <span
+                    className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium border tabular-nums ${isDark
+                      ? 'bg-[#161616] text-[#a3a3a3] border-[#2e2e2e]'
+                      : 'bg-slate-100/95 text-slate-600 border-slate-200/80'
+                      }`}
+                  >
+                    {results.length.toLocaleString()}
+                  </span>
                   {results.length > 0 && (
                     <span
-                      className={`text-xs px-2.5 py-0.5 rounded-lg font-medium tabular-nums ${isDark ? 'bg-white text-[#0a0a0a]' : 'bg-slate-950 text-white'
+                      className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium border tabular-nums ${isDark
+                        ? 'bg-[#161616] text-[#a3a3a3] border-[#2e2e2e]'
+                        : 'bg-slate-100/95 text-slate-600 border-slate-200/80'
                         }`}
                     >
                       {selectedIds.size} of {results.length} selected

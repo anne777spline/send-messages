@@ -961,8 +961,8 @@ export default function ReferralsPage() {
               <div
                 className={`inline-flex w-full sm:w-auto p-1 rounded-xl border text-xs sm:text-sm font-medium self-start ${
                   isDark
-                    ? 'bg-[#181818] border-white/[0.08]'
-                    : 'bg-slate-900/[0.04] border-slate-900/[0.06]'
+                    ? 'bg-[#161616] border-[#2e2e2e]'
+                    : 'bg-slate-100/95 border-slate-200/80'
                 }`}
               >
                 <button
@@ -970,7 +970,9 @@ export default function ReferralsPage() {
                   onClick={() => setActivityTab('referrals')}
                   className={`flex-1 sm:flex-initial min-h-[34px] py-1.5 px-3 sm:px-3.5 rounded-lg inline-flex items-center justify-center text-center leading-tight transition cursor-pointer ${
                     activityTab === 'referrals'
-                      ? 'bg-[#89c900] text-[#0a0a0a] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                      ? isDark
+                        ? 'bg-[#2a2a2a] text-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.10]'
+                        : 'bg-white text-slate-950 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.10),0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]'
                       : isDark
                       ? 'text-[#a3a3a3] hover:text-white'
                       : 'text-slate-600 hover:text-slate-950'
@@ -983,7 +985,9 @@ export default function ReferralsPage() {
                   onClick={() => setActivityTab('diagnostics')}
                   className={`flex-1 sm:flex-initial min-h-[34px] py-1.5 px-3 sm:px-3.5 rounded-lg inline-flex items-center justify-center text-center leading-tight gap-2 transition cursor-pointer ${
                     activityTab === 'diagnostics'
-                      ? 'bg-[#89c900] text-[#0a0a0a] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                      ? isDark
+                        ? 'bg-[#2a2a2a] text-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.10]'
+                        : 'bg-white text-slate-950 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.10),0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]'
                       : isDark
                       ? 'text-[#a3a3a3] hover:text-white'
                       : 'text-slate-600 hover:text-slate-950'

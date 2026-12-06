@@ -163,12 +163,18 @@ export default function ReferralSettingsCard({
       ? 'Direct WhatsApp Chat'
       : settings?.whatsapp_group_name || 'Target WhatsApp Group';
 
+  const neutralBadgeCls = `inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
+    isDark
+      ? 'bg-[#161616] text-[#a3a3a3] border-[#2e2e2e]'
+      : 'bg-slate-100/95 text-slate-600 border-slate-200/80'
+  }`;
+
   return (
     <div className={`rounded-2xl border transition-colors ${cardSurface}`}>
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left cursor-pointer"
+        className="w-full px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-left cursor-pointer"
       >
         <div className="flex items-center gap-3.5 min-w-0">
           <div
@@ -185,77 +191,69 @@ export default function ReferralSettingsCard({
             )}
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2
-                className={`text-sm font-semibold tracking-[-0.01em] ${
-                  isDark ? 'text-white' : 'text-slate-950'
-                }`}
-              >
-                {headerTitle}
-              </h2>
-              {isConfigured && (initialMode === 'DIRECT_CHAT' || settings?.whatsapp_group_jid) ? (
-                <span
-                  className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
-                    isDark
-                      ? 'bg-[#89c900]/15 text-[#d8e454] border-[#89c900]/30'
-                      : 'bg-[#89c900]/15 text-[#4b7000] border-[#4b7000]/25'
-                  }`}
-                >
-                  {initialMode === 'DIRECT_CHAT' ? 'Direct Chat Active' : 'Group Configured'}
-                </span>
-              ) : isConfigured ? (
-                <span
-                  className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
-                    isDark
-                      ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                      : 'bg-amber-50 text-amber-800 border-amber-200'
-                  }`}
-                >
-                  Group JID Pending
-                </span>
-              ) : (
-                <span
-                  className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
-                    isDark
-                      ? 'bg-red-500/15 text-red-400 border-red-500/30'
-                      : 'bg-red-50 text-red-700 border-red-200'
-                  }`}
-                >
-                  Setup Required
-                </span>
-              )}
-              <span
-                className={`text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
-                  isWaConnected
-                    ? isDark
-                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : isDark
-                    ? 'bg-white/[0.05] text-[#a3a3a3] border-white/[0.08]'
-                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                }`}
-              >
-                WhatsApp: {isWaConnected ? (connectedWhatsappPhone || 'Connected') : 'Not Connected'}
-              </span>
-            </div>
-            <p className={`text-xs mt-1 truncate ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
-              {initialMode === 'DIRECT_CHAT' && settings?.broker_whatsapp_number
-                ? `QR scans open 1:1 WhatsApp chat with ${settings.broker_whatsapp_number} · Click to configure`
-                : isConfigured
-                ? `${Math.round((settings?.correlation_window_seconds || 300) / 60)} min attribution window · Click to configure`
-                : 'Choose whether scanned mediator QR codes open your WhatsApp group or a direct 1:1 chat.'}
+            <h2
+              className={`text-sm font-semibold tracking-[-0.01em] ${
+                isDark ? 'text-white' : 'text-slate-950'
+              }`}
+            >
+              {headerTitle}
+            </h2>
+            <p className={`text-xs mt-0.5 truncate ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
+              {!isConfigured
+                ? "Choose where clients are sent when they scan a mediator's QR code."
+                : initialMode === 'DIRECT_CHAT'
+                ? 'Clients scanning a mediator QR code message you directly with an automatic referral tag.'
+                : 'Clients scanning a mediator QR code join this group and are linked to their mediator automatically.'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <span className={`text-xs font-medium ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
-            {expanded ? 'Hide' : 'Configure'}
-          </span>
-          <ChevronDown
-            className={`w-4 h-4 transition-transform duration-150 ${expanded ? 'rotate-180' : ''} ${
-              isDark ? 'text-[#a3a3a3]' : 'text-slate-400'
+
+        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {isConfigured && (initialMode === 'DIRECT_CHAT' || settings?.whatsapp_group_jid) ? (
+              <span className={neutralBadgeCls}>
+                {initialMode === 'DIRECT_CHAT' ? 'Direct Chat Active' : 'Group Configured'}
+              </span>
+            ) : isConfigured ? (
+              <span
+                className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
+                  isDark
+                    ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                Group JID Pending
+              </span>
+            ) : (
+              <span
+                className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-lg font-medium border ${
+                  isDark
+                    ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                    : 'bg-red-50 text-red-700 border-red-200'
+                }`}
+              >
+                Setup Required
+              </span>
+            )}
+            <span className={neutralBadgeCls}>
+              WhatsApp: {isWaConnected ? (connectedWhatsappPhone || 'Connected') : 'Not Connected'}
+            </span>
+          </div>
+
+          <div
+            className={`flex items-center gap-1.5 pl-3 border-l ${
+              isDark ? 'border-white/[0.08]' : 'border-slate-200/80'
             }`}
-          />
+          >
+            <span className={`text-xs font-medium ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
+              {expanded ? 'Hide' : 'Configure'}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 transition-transform duration-150 ${expanded ? 'rotate-180' : ''} ${
+                isDark ? 'text-[#a3a3a3]' : 'text-slate-400'
+              }`}
+            />
+          </div>
         </div>
       </button>
 
@@ -278,8 +276,8 @@ export default function ReferralSettingsCard({
             <div
               className={`inline-flex p-1 rounded-xl border text-sm font-medium ${
                 isDark
-                  ? 'bg-[#181818] border-white/[0.08]'
-                  : 'bg-slate-900/[0.04] border-slate-900/[0.06]'
+                  ? 'bg-[#161616] border-[#2e2e2e]'
+                  : 'bg-slate-100/95 border-slate-200/80'
               }`}
             >
               <button
@@ -290,13 +288,15 @@ export default function ReferralSettingsCard({
                 }}
                 className={`h-9 px-4 rounded-lg inline-flex items-center gap-2 transition cursor-pointer ${
                   referralMode === 'GROUP'
-                    ? 'bg-[#89c900] text-[#0a0a0a] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                    ? isDark
+                      ? 'bg-[#2a2a2a] text-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.10]'
+                      : 'bg-white text-slate-950 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.10),0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]'
                     : isDark
                     ? 'text-[#a3a3a3] hover:text-white'
                     : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
-                <Link2 className="w-4 h-4" />
+                <Link2 className={`w-4 h-4 ${referralMode === 'GROUP' ? (isDark ? 'text-[#e5e5e5]' : 'text-slate-700') : (isDark ? 'text-[#888888]' : 'text-slate-400')}`} />
                 <span>WhatsApp Group</span>
               </button>
               <button
@@ -310,13 +310,15 @@ export default function ReferralSettingsCard({
                 }}
                 className={`h-9 px-4 rounded-lg inline-flex items-center gap-2 transition cursor-pointer ${
                   referralMode === 'DIRECT_CHAT'
-                    ? 'bg-[#89c900] text-[#0a0a0a] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                    ? isDark
+                      ? 'bg-[#2a2a2a] text-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.10]'
+                      : 'bg-white text-slate-950 font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.10),0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]'
                     : isDark
                     ? 'text-[#a3a3a3] hover:text-white'
                     : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
-                <MessageSquare className="w-4 h-4" />
+                <MessageSquare className={`w-4 h-4 ${referralMode === 'DIRECT_CHAT' ? (isDark ? 'text-[#e5e5e5]' : 'text-slate-700') : (isDark ? 'text-[#888888]' : 'text-slate-400')}`} />
                 <span>Direct WhatsApp Chat</span>
               </button>
             </div>
