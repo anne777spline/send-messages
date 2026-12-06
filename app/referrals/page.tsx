@@ -20,6 +20,8 @@ import {
   X,
   Send,
   RotateCcw,
+  Smartphone,
+  KeyRound,
   Link as LinkIcon,
 } from 'lucide-react';
 import { createClientBrowser } from '@/lib/supabaseBrowser';
@@ -257,11 +259,17 @@ export default function ReferralsPage() {
 
   const handlePortalAction = async (
     mediator: MediatorItem,
-    action: 'resend' | 'regenerate'
+    action: 'resend' | 'regenerate' | 'reset_device'
   ) => {
     if (action === 'regenerate') {
       const ok = window.confirm(
-        `Regenerate portal link for ${mediator.name}? Their previous portal link will stop working immediately.`
+        `Regenerate portal link for ${mediator.name}? Their previous link and device activation will stop working immediately, and a new link + one-time code will be sent via WhatsApp.`
+      );
+      if (!ok) return;
+    }
+    if (action === 'reset_device') {
+      const ok = window.confirm(
+        `Reset device for ${mediator.name}? Their current browser/app session will be revoked immediately and a new one-time activation code will be sent via WhatsApp.`
       );
       if (!ok) return;
     }
@@ -285,24 +293,37 @@ export default function ReferralsPage() {
       setMediators((prev) =>
         prev.map((m) =>
           m.id === mediator.id
-            ? { ...m, portal_token: data.portal_token, portal_url: data.portal_url }
+            ? {
+                ...m,
+                portal_token: data.portal_token,
+                portal_url: data.portal_url,
+                portal_activated: false,
+                portal_activated_at: null,
+              }
             : m
         )
       );
 
+      const sentNote = data.whatsapp_sent
+        ? `sent via WhatsApp to ${mediator.name}.`
+        : data.whatsapp_warning || 'WhatsApp message could not be sent.';
+
       if (action === 'regenerate') {
         showToast(
-          'success',
-          data.whatsapp_sent
-            ? `Portal link regenerated and sent via WhatsApp to ${mediator.name}.`
-            : `Portal link regenerated. ${data.whatsapp_warning || 'Copy and share it manually.'}`
+          data.whatsapp_sent ? 'success' : 'error',
+          `Portal link regenerated and device access revoked. New link and code ${data.whatsapp_sent ? sentNote : `not delivered: ${sentNote}`}`
+        );
+      } else if (action === 'reset_device') {
+        showToast(
+          data.whatsapp_sent ? 'success' : 'error',
+          `Device access revoked. New activation code ${data.whatsapp_sent ? sentNote : `not delivered: ${sentNote}`}`
         );
       } else {
         showToast(
           data.whatsapp_sent ? 'success' : 'error',
           data.whatsapp_sent
-            ? `Portal link sent via WhatsApp to ${mediator.name}.`
-            : data.whatsapp_warning || 'Could not send WhatsApp message.'
+            ? `New activation code ${sentNote}`
+            : sentNote
         );
       }
     } catch {
@@ -919,20 +940,55 @@ export default function ReferralsPage() {
                           )}
                           <span>{copiedValue === m.portal_url ? 'Copied' : 'Copy Portal'}</span>
                         </button>
-                        <button
-                          type="button"
-                          disabled={portalBusyId === m.id}
-                          onClick={() => handlePortalAction(m, 'resend')}
-                          className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
-                            isDark
-                              ? 'bg-[#181818] border-white/[0.08] text-[#d4d4d4] hover:text-white'
-                              : 'bg-white border-slate-900/[0.08] text-slate-700 hover:text-slate-950'
+                        <span
+                          className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
+                            m.portal_activated
+                              ? isDark
+                                ? 'bg-[#89c900]/15 text-[#d8e454]'
+                                : 'bg-[#89c900]/15 text-[#4b7000]'
+                              : isDark
+                              ? 'bg-white/[0.06] text-[#a3a3a3]'
+                              : 'bg-slate-100 text-slate-600'
                           }`}
-                          title="Send portal link via WhatsApp"
+                          title={
+                            m.portal_activated
+                              ? `Portal bound to the mediator's device${m.portal_activated_at ? ` since ${new Date(m.portal_activated_at).toLocaleDateString()}` : ''}`
+                              : 'Waiting for the mediator to enter their one-time activation code'
+                          }
                         >
-                          <Send className="w-3.5 h-3.5 text-[#888888]" />
-                          <span>Send WhatsApp</span>
-                        </button>
+                          {m.portal_activated ? 'Portal Active' : 'Pending Code'}
+                        </span>
+                        {m.portal_activated ? (
+                          <button
+                            type="button"
+                            disabled={portalBusyId === m.id}
+                            onClick={() => handlePortalAction(m, 'reset_device')}
+                            className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
+                              isDark
+                                ? 'bg-[#181818] border-white/[0.08] text-[#d4d4d4] hover:text-white'
+                                : 'bg-white border-slate-900/[0.08] text-slate-700 hover:text-slate-950'
+                            }`}
+                            title="Revoke the current device and send a new activation code via WhatsApp"
+                          >
+                            <Smartphone className="w-3.5 h-3.5 text-[#888888]" />
+                            <span>Reset Device</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={portalBusyId === m.id}
+                            onClick={() => handlePortalAction(m, 'resend')}
+                            className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
+                              isDark
+                                ? 'bg-[#181818] border-white/[0.08] text-[#d4d4d4] hover:text-white'
+                                : 'bg-white border-slate-900/[0.08] text-slate-700 hover:text-slate-950'
+                            }`}
+                            title="Send portal link and a fresh one-time activation code via WhatsApp"
+                          >
+                            <KeyRound className="w-3.5 h-3.5 text-[#888888]" />
+                            <span>Send New Code</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={portalBusyId === m.id}
@@ -942,10 +998,10 @@ export default function ReferralsPage() {
                               ? 'bg-[#181818] border-white/[0.08] text-[#a3a3a3] hover:text-amber-300'
                               : 'bg-white border-slate-900/[0.08] text-slate-600 hover:text-amber-700'
                           }`}
-                          title="Revoke old portal link and generate a new one"
+                          title="Revoke old portal link and device, then send a new link and code"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Regenerate</span>
+                          <span>Regenerate URL</span>
                         </button>
                       </div>
                     )}

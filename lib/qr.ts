@@ -107,16 +107,47 @@ export function buildMediatorPortalUrl(portalToken: string): string {
 }
 
 /**
- * Builds the English WhatsApp welcome message sent to a mediator with their personal PWA portal URL.
+ * Builds the English WhatsApp welcome message sent to a mediator with their personal PWA portal URL
+ * and single-use activation code (never embedded in the URL).
  */
-export function buildMediatorWelcomeMessage(mediatorName: string, portalUrl: string): string {
+export function buildMediatorWelcomeMessage(
+  mediatorName: string,
+  portalUrl: string,
+  activationCode: string
+): string {
   return [
     `Hello ${mediatorName},`,
     '',
-    'Your personal Referral Portal is ready. Open the link below to show your permanent QR code to clients and track your confirmed referrals:',
+    'Your private Referral Portal is ready:',
     portalUrl,
     '',
-    'Tip: Tap "Install App" (Android) or Share -> "Add to Home Screen" (iPhone) so you always have it on your home screen.',
+    `One-time activation code (valid for 30 minutes): ${activationCode}`,
+    '',
+    'Important: Open the link on your phone and enter the code to lock your portal to your browser. If you use iPhone, tap Share -> "Add to Home Screen" first, then open the app and enter your code.',
+  ].join('\n');
+}
+
+/**
+ * Builds the English WhatsApp message sent when a broker resets a mediator's bound device
+ * or refreshes their portal URL + activation code.
+ */
+export function buildMediatorResetMessage(
+  mediatorName: string,
+  portalUrl: string,
+  activationCode: string,
+  urlChanged: boolean = false
+): string {
+  return [
+    `Hello ${mediatorName},`,
+    '',
+    urlChanged
+      ? 'Your Referral Portal link and activation have been reset (your previous link is no longer active):'
+      : 'Your Referral Portal access has been reset so you can activate it on your phone:',
+    portalUrl,
+    '',
+    `New one-time activation code (valid for 30 minutes): ${activationCode}`,
+    '',
+    'If you use iPhone, tap Share -> "Add to Home Screen" first, then open the app and enter your code.',
   ].join('\n');
 }
 

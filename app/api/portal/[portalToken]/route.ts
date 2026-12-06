@@ -1,51 +1,61 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabaseServer';
-import { isValidPortalToken, buildMediatorQrUrl } from '@/lib/qr';
+import { buildMediatorQrUrl } from '@/lib/qr';
 import { maskPhoneNumber } from '@/lib/phone';
+import {
+  getPortalCookieOptions,
+  getPortalSessionCookieName,
+  PRIVATE_PORTAL_HEADERS,
+  readCookieFromHeader,
+  verifyMediatorPortalSession,
+} from '@/lib/portalAuth';
 
 export const dynamic = 'force-dynamic';
 
-const PRIVATE_PORTAL_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
-  Pragma: 'no-cache',
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
-};
-
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ portalToken: string }> }
 ) {
   const { portalToken } = await context.params;
+  const cookieName = getPortalSessionCookieName(portalToken);
+  const cookieValue = readCookieFromHeader(request.headers.get('cookie'), cookieName);
 
-  if (!isValidPortalToken(portalToken)) {
+  const auth = await verifyMediatorPortalSession(portalToken, cookieValue);
+
+  if (auth.state === 'NOT_FOUND') {
     return NextResponse.json(
-      { error: 'Invalid portal link.' },
+      { error: 'Portal link not found or has been revoked.', code: 'NOT_FOUND' },
       { status: 404, headers: PRIVATE_PORTAL_HEADERS }
     );
   }
 
-  const admin = createServerSupabase();
-
-  const { data: mediator, error: medErr } = await admin
-    .from('mediators')
-    .select('id, tenant_id, name, building_label, qr_token, status, created_at')
-    .eq('portal_token', portalToken)
-    .maybeSingle();
-
-  if (medErr) {
-    console.error('[portal/[portalToken]] DB error:', medErr.message);
+  if (auth.state === 'ERROR') {
     return NextResponse.json(
-      { error: 'Unable to load portal right now.' },
+      { error: 'Unable to load portal right now.', code: 'SERVER_ERROR' },
       { status: 503, headers: PRIVATE_PORTAL_HEADERS }
     );
   }
 
-  if (!mediator) {
+  if (auth.state === 'ACTIVATION_REQUIRED') {
     return NextResponse.json(
-      { error: 'Portal link not found or has been revoked.' },
-      { status: 404, headers: PRIVATE_PORTAL_HEADERS }
+      { error: 'One-time activation code required.', code: 'ACTIVATION_REQUIRED' },
+      { status: 401, headers: PRIVATE_PORTAL_HEADERS }
     );
   }
+
+  if (auth.state === 'ALREADY_ACTIVATED') {
+    return NextResponse.json(
+      {
+        error:
+          'This portal is already activated on another browser or device. Contact your broker if you changed your phone.',
+        code: 'ALREADY_ACTIVATED',
+      },
+      { status: 403, headers: PRIVATE_PORTAL_HEADERS }
+    );
+  }
+
+  const { mediator } = auth;
+  const admin = createServerSupabase();
 
   const [{ data: settings }, { data: scans }, { data: referrals }] = await Promise.all([
     admin
@@ -75,7 +85,6 @@ export async function GET(
   ).length;
   const paidCount = refList.filter((r) => r.status === 'COMMISSION_PAID').length;
 
-  // Customer phone numbers are strictly masked server-side to protect broker client privacy
   const maskedReferrals = refList.map((r) => ({
     id: r.id,
     channel: r.channel || 'GROUP',
@@ -84,7 +93,7 @@ export async function GET(
     status: r.status,
   }));
 
-  return NextResponse.json(
+  const response = NextResponse.json(
     {
       success: true,
       mediator: {
@@ -105,4 +114,11 @@ export async function GET(
     },
     { headers: PRIVATE_PORTAL_HEADERS }
   );
+
+  // Refresh HttpOnly cookie expiry without writing to the database
+  if (cookieValue) {
+    response.cookies.set(cookieName, cookieValue, getPortalCookieOptions());
+  }
+
+  return response;
 }

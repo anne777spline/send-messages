@@ -14,6 +14,8 @@ export interface MediatorItem {
   qr_url: string;
   portal_token?: string | null;
   portal_url?: string | null;
+  portal_activated?: boolean;
+  portal_activated_at?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
   created_at: string;
   total_scans: number;

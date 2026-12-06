@@ -1,43 +1,53 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabase } from '@/lib/supabaseServer';
-import { generateMediatorQrPngBuffer, isValidPortalToken } from '@/lib/qr';
+import { generateMediatorQrPngBuffer } from '@/lib/qr';
+import {
+  getPortalSessionCookieName,
+  PRIVATE_PORTAL_HEADERS,
+  readCookieFromHeader,
+  verifyMediatorPortalSession,
+} from '@/lib/portalAuth';
 
 export const dynamic = 'force-dynamic';
 
-const PRIVATE_PORTAL_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
-  Pragma: 'no-cache',
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
-};
-
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ portalToken: string }> }
 ) {
   const { portalToken } = await context.params;
+  const cookieName = getPortalSessionCookieName(portalToken);
+  const cookieValue = readCookieFromHeader(request.headers.get('cookie'), cookieName);
 
-  if (!isValidPortalToken(portalToken)) {
+  const auth = await verifyMediatorPortalSession(portalToken, cookieValue);
+
+  if (auth.state === 'NOT_FOUND') {
     return NextResponse.json(
-      { error: 'Invalid portal link.' },
+      { error: 'Portal not found.', code: 'NOT_FOUND' },
       { status: 404, headers: PRIVATE_PORTAL_HEADERS }
     );
   }
 
-  const admin = createServerSupabase();
-  const { data: mediator, error } = await admin
-    .from('mediators')
-    .select('qr_token')
-    .eq('portal_token', portalToken)
-    .maybeSingle();
-
-  if (error || !mediator) {
+  if (auth.state === 'ACTIVATION_REQUIRED') {
     return NextResponse.json(
-      { error: 'Portal not found.' },
-      { status: 404, headers: PRIVATE_PORTAL_HEADERS }
+      { error: 'Activation required.', code: 'ACTIVATION_REQUIRED' },
+      { status: 401, headers: PRIVATE_PORTAL_HEADERS }
     );
   }
 
-  const pngBuffer = await generateMediatorQrPngBuffer(mediator.qr_token);
+  if (auth.state === 'ALREADY_ACTIVATED') {
+    return NextResponse.json(
+      { error: 'Portal already activated on another browser.', code: 'ALREADY_ACTIVATED' },
+      { status: 403, headers: PRIVATE_PORTAL_HEADERS }
+    );
+  }
+
+  if (auth.state !== 'AUTHORIZED') {
+    return NextResponse.json(
+      { error: 'Unable to load QR right now.', code: 'SERVER_ERROR' },
+      { status: 503, headers: PRIVATE_PORTAL_HEADERS }
+    );
+  }
+
+  const pngBuffer = await generateMediatorQrPngBuffer(auth.mediator.qr_token);
   return new NextResponse(new Uint8Array(pngBuffer), {
     status: 200,
     headers: {

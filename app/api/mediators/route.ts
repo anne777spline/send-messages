@@ -11,6 +11,7 @@ import {
   generateQrToken,
 } from '@/lib/qr';
 import { isTerminalDisconnectError, sendWhatsAppText } from '@/lib/evolutionApi';
+import { issueActivationCode } from '@/lib/portalAuth';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
 
   let query = admin
     .from('mediators')
-    .select('id, name, phone_number, building_label, notes, qr_token, portal_token, status, created_at, updated_at')
+    .select('id, name, phone_number, building_label, notes, qr_token, portal_token, status, created_at, updated_at, portal_session_hash, portal_activated_at')
     .eq('tenant_id', tenant.tenantId)
     .order('created_at', { ascending: false });
 
@@ -118,8 +119,11 @@ export async function GET(request: Request) {
       const st = statsMap.get(m.id)!;
       const conversionRate =
         st.total_scans > 0 ? Number(((st.confirmed_referrals / st.total_scans) * 100).toFixed(1)) : 0;
+      // Never expose the session hash to the client
+      const { portal_session_hash, ...safe } = m as typeof m & { portal_session_hash?: string | null };
       return {
-        ...m,
+        ...safe,
+        portal_activated: Boolean(portal_session_hash),
         qr_url: buildMediatorQrUrl(m.qr_token),
         portal_url: m.portal_token ? buildMediatorPortalUrl(m.portal_token) : null,
         ...st,
@@ -179,6 +183,8 @@ export async function POST(request: Request) {
     portalToken = generatePortalToken(24);
   }
 
+  const activation = issueActivationCode();
+
   const { data: created, error } = await admin
     .from('mediators')
     .insert({
@@ -190,6 +196,10 @@ export async function POST(request: Request) {
       qr_token: qrToken,
       portal_token: portalToken,
       status: 'ACTIVE',
+      activation_code_hash: activation.hash,
+      activation_code_salt: activation.salt,
+      activation_code_expires_at: activation.expiresAtIso,
+      activation_attempts: 0,
     })
     .select('id, name, phone_number, building_label, notes, qr_token, portal_token, status, created_at, updated_at')
     .single();
@@ -221,12 +231,12 @@ export async function POST(request: Request) {
       await sendWhatsAppText(
         waInstance.instance_name,
         created.phone_number,
-        buildMediatorWelcomeMessage(created.name, portalUrl)
+        buildMediatorWelcomeMessage(created.name, portalUrl, activation.displayCode)
       );
       welcomeMessageSent = true;
     } else {
       welcomeMessageWarning =
-        'Mediator created, but WhatsApp is not connected. You can send their portal link later from the mediator card.';
+        'Mediator created, but WhatsApp is not connected. Use "Send New Code" on the mediator card once WhatsApp is connected.';
     }
   } catch (err: any) {
     if (isTerminalDisconnectError(err)) {
@@ -237,7 +247,7 @@ export async function POST(request: Request) {
     }
     console.warn('[mediators] Non-blocking welcome WhatsApp failed:', err?.message || err);
     welcomeMessageWarning =
-      'Mediator created, but the WhatsApp welcome message could not be delivered. You can resend the portal link from the mediator card.';
+      'Mediator created, but the WhatsApp welcome message could not be delivered. Use "Send New Code" on the mediator card to retry.';
   }
 
   return NextResponse.json(
@@ -249,6 +259,8 @@ export async function POST(request: Request) {
         ...created,
         qr_url: buildMediatorQrUrl(created.qr_token),
         portal_url: portalUrl,
+        portal_activated: false,
+        portal_activated_at: null,
         total_scans: 0,
         inactive_scans: 0,
         confirmed_referrals: 0,
