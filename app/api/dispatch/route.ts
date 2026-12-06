@@ -17,25 +17,22 @@ export async function POST(request: Request) {
 
   const admin = createServerSupabase();
 
-  // 2. Verificar salud REAL del socket de WhatsApp para ESTE tenant (con wake + reintentos)
-  const health = await checkTenantWhatsAppHealth(tenant.tenantId, { verifySocket: true });
+  // 2. Verificar instancia conectada para ESTE tenant (sin probes pesados sobre Baileys)
+  const health = await checkTenantWhatsAppHealth(tenant.tenantId, { forceFresh: true });
 
-  if (health.degraded) {
+  if (health.status !== 'connected' || !health.instanceName) {
+    if (health.degraded) {
+      return NextResponse.json(
+        {
+          error:
+            'WhatsApp service is temporarily busy or unreachable. Please wait a few seconds and try again.',
+        },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       {
-        error:
-          'WhatsApp service is temporarily unreachable. Your session was not disconnected — please retry in a moment.',
-      },
-      { status: 503 }
-    );
-  }
-
-  if (!health.liveConnected || !health.instanceName) {
-    return NextResponse.json(
-      {
-        error: health.isGhost
-          ? 'Your WhatsApp session was disconnected on your phone. Please click "Link WhatsApp Account" to reconnect.'
-          : 'WhatsApp is not connected for this account. Please link your WhatsApp first.',
+        error: 'WhatsApp is not connected for this account. Please link your WhatsApp first.',
       },
       { status: 400 }
     );

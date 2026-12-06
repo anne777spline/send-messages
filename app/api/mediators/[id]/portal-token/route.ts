@@ -7,7 +7,7 @@ import {
   buildMediatorWelcomeMessage,
   generatePortalToken,
 } from '@/lib/qr';
-import { sendWhatsAppText } from '@/lib/evolutionApi';
+import { isTerminalDisconnectError, sendWhatsAppText } from '@/lib/evolutionApi';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
@@ -127,6 +127,12 @@ export async function POST(
         whatsappWarning = 'WhatsApp instance is not connected.';
       }
     } catch (err: any) {
+      if (isTerminalDisconnectError(err)) {
+        await admin
+          .from('tenant_whatsapp_instances')
+          .update({ status: 'disconnected', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenant.tenantId);
+      }
       console.warn('[mediators/portal-token] WhatsApp send failed:', err?.message || err);
       whatsappWarning = 'Could not deliver WhatsApp message right now.';
     }

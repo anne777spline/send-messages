@@ -26,6 +26,7 @@ interface ReferralSettingsCardProps {
   settings: ReferralSettingsData | null;
   waStatus: string;
   liveConnected?: boolean;
+  degraded?: boolean;
   connectedWhatsappPhone?: string | null;
   webhookEnvConfigured: boolean;
   isDark: boolean;
@@ -41,6 +42,7 @@ export default function ReferralSettingsCard({
   settings,
   waStatus,
   liveConnected = false,
+  degraded = false,
   connectedWhatsappPhone = null,
   webhookEnvConfigured,
   isDark,
@@ -90,7 +92,9 @@ export default function ReferralSettingsCard({
     }
   }, [settings, connectedWhatsappPhone]);
 
-  const isWaConnected = Boolean(liveConnected);
+  // Authoritative connection status comes from Supabase (`waStatus === 'connected'`)
+  // so temporary Evolution load/timeouts never display a false "Not Connected" state.
+  const isWaConnected = waStatus === 'connected' || Boolean(liveConnected);
   const normalizedTypedBrokerPhone = normalizeQuickDigits(brokerPhone);
   const directChatNumberMismatch =
     referralMode === 'DIRECT_CHAT' &&
@@ -475,6 +479,21 @@ export default function ReferralSettingsCard({
                 </div>
               </div>
 
+              {isWaConnected && degraded && (
+                <div
+                  className={`p-3.5 rounded-xl text-sm border flex items-start gap-2.5 ${
+                    isDark
+                      ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    WhatsApp server is busy processing messages right now. Your active configuration remains running normally.
+                  </span>
+                </div>
+              )}
+
               {!isWaConnected && (
                 <div
                   className={`p-3.5 rounded-xl text-sm border flex items-start gap-2.5 ${
@@ -556,7 +575,7 @@ export default function ReferralSettingsCard({
               </>
             )}
             {!webhookEnvConfigured &&
-              ' Note: N8N_GROUP_JOIN_WEBHOOK_URL is not configured in this environment.'}
+              ' Note: N8N_WEBHOOK_SECRET is not configured in this environment.'}
           </p>
 
           {message && (

@@ -120,6 +120,7 @@ export default function ReferralsPage() {
   const [settings, setSettings] = useState<ReferralSettingsData | null>(null);
   const [waStatus, setWaStatus] = useState<string>('not_created');
   const [liveConnected, setLiveConnected] = useState<boolean>(false);
+  const [waDegraded, setWaDegraded] = useState<boolean>(false);
   const [connectedWhatsappPhone, setConnectedWhatsappPhone] = useState<string | null>(null);
   const [webhookEnvConfigured, setWebhookEnvConfigured] = useState<boolean>(false);
 
@@ -211,6 +212,7 @@ export default function ReferralsPage() {
         setSettings(sData.settings || null);
         setWaStatus(sData.whatsapp?.status || 'not_created');
         setLiveConnected(Boolean(sData.whatsapp?.live_connected));
+        setWaDegraded(Boolean(sData.whatsapp?.degraded));
         setConnectedWhatsappPhone(sData.whatsapp?.connected_phone || null);
         setWebhookEnvConfigured(Boolean(sData.webhookEnvConfigured));
       }
@@ -707,6 +709,7 @@ export default function ReferralsPage() {
           settings={settings}
           waStatus={waStatus}
           liveConnected={liveConnected}
+          degraded={waDegraded}
           connectedWhatsappPhone={connectedWhatsappPhone}
           webhookEnvConfigured={webhookEnvConfigured}
           isDark={isDark}

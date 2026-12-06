@@ -10,7 +10,7 @@ import {
   generatePortalToken,
   generateQrToken,
 } from '@/lib/qr';
-import { sendWhatsAppText } from '@/lib/evolutionApi';
+import { isTerminalDisconnectError, sendWhatsAppText } from '@/lib/evolutionApi';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
@@ -229,6 +229,12 @@ export async function POST(request: Request) {
         'Mediator created, but WhatsApp is not connected. You can send their portal link later from the mediator card.';
     }
   } catch (err: any) {
+    if (isTerminalDisconnectError(err)) {
+      await admin
+        .from('tenant_whatsapp_instances')
+        .update({ status: 'disconnected', updated_at: new Date().toISOString() })
+        .eq('tenant_id', tenant.tenantId);
+    }
     console.warn('[mediators] Non-blocking welcome WhatsApp failed:', err?.message || err);
     welcomeMessageWarning =
       'Mediator created, but the WhatsApp welcome message could not be delivered. You can resend the portal link from the mediator card.';

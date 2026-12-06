@@ -39,7 +39,6 @@ async function acquireTenantLock(
     });
 
     if (error) {
-      // Fallback gracefully if migration 004 RPC is not yet applied
       if (error.message?.includes('acquire_whatsapp_instance_lock')) {
         return true;
       }
@@ -66,7 +65,7 @@ async function releaseTenantLock(
   try {
     await admin.rpc('release_whatsapp_instance_lock', { p_tenant_id: tenantId });
   } catch {
-    // Best-effort release; lease also expires automatically in 30s
+    // Lease expires automatically in 30s
   }
 }
 
@@ -75,13 +74,6 @@ export type ConnectLifecycleResult =
   | { status: 'connecting'; instanceName: string; qrCode: string | null; expiresAt: string; rotating: boolean }
   | { status: 'busy'; message: string };
 
-/**
- * Idempotent, tenant-locked WhatsApp connection & safe rotation flow:
- * - Never falls back to tenant.tenantSlug.
- * - Verifies live socket before reporting 'connected'.
- * - On ghost/corrupted instance, creates and verifies replacement in `pending_instance_name`
- *   WITHOUT overwriting the active `instance_name` until pairing is verified.
- */
 export async function connectOrRotateTenantWhatsApp(
   tenantId: string
 ): Promise<ConnectLifecycleResult> {
@@ -89,7 +81,6 @@ export async function connectOrRotateTenantWhatsApp(
   const locked = await acquireTenantLock(admin, tenantId);
 
   if (!locked) {
-    // Concurrent connect request: return active QR idempotently if available
     const existing = await getActiveTenantInstance(admin, tenantId);
     if (
       existing?.status === 'connecting' &&
@@ -116,7 +107,7 @@ export async function connectOrRotateTenantWhatsApp(
     const row = await getActiveTenantInstance(admin, tenantId);
     const nowIso = new Date().toISOString();
 
-    // Case 0: First-ever instance provisioning for this tenant
+    // Case 0: First-ever provisioning
     if (!row || !row.instance_name) {
       const initialName = generateCleanInstanceName(tenantId);
       const created = await createInstance(initialName);
@@ -139,7 +130,6 @@ export async function connectOrRotateTenantWhatsApp(
         { onConflict: 'tenant_id' }
       );
 
-      invalidateTenantHealthCache(tenantId);
       return {
         status: 'connecting',
         instanceName: initialName,
@@ -149,11 +139,9 @@ export async function connectOrRotateTenantWhatsApp(
       };
     }
 
-    // Case 1: Check if a pending replacement instance already exists
+    // Case 1: Pending replacement instance already exists
     if (row.pending_instance_name) {
-      const pendingHealth = await checkInstanceHealthDirect(row.pending_instance_name, {
-        verifySocket: true,
-      });
+      const pendingHealth = await checkInstanceHealthDirect(row.pending_instance_name);
       if (pendingHealth.state === 'connected') {
         const wh = await syncAndVerifyInstanceWebhook(admin, tenantId, row.pending_instance_name);
         if (!wh.ok) {
@@ -169,16 +157,14 @@ export async function connectOrRotateTenantWhatsApp(
           logoutInstance(prevName).catch(() => {});
         }
 
-        invalidateTenantHealthCache(tenantId);
         return {
           status: 'connected',
           instanceName: row.pending_instance_name,
-          connectedPhone: pendingHealth.connectedPhone,
+          connectedPhone: null,
         };
       }
 
-      if (pendingHealth.state === 'disconnected') {
-        // Reuse existing pending replacement instance cleanly
+      if (pendingHealth.state === 'disconnected' || pendingHealth.state === 'reconnecting') {
         const hasValidQr =
           row.qr_code &&
           row.qr_expires_at &&
@@ -194,44 +180,52 @@ export async function connectOrRotateTenantWhatsApp(
           };
         }
 
-        const reconnect = await fetchInstanceQR(row.pending_instance_name);
-        const qr = extractQrBase64(reconnect);
-        const expiresAt = new Date(Date.now() + 60_000).toISOString();
-        await admin
-          .from('tenant_whatsapp_instances')
-          .update({
-            status: 'connecting',
-            qr_code: qr,
-            qr_expires_at: expiresAt,
-            updated_at: nowIso,
-          })
-          .eq('tenant_id', tenantId);
+        try {
+          const reconnect = await fetchInstanceQR(row.pending_instance_name);
+          const qr = extractQrBase64(reconnect);
+          if (qr) {
+            const expiresAt = new Date(Date.now() + 60_000).toISOString();
+            await admin
+              .from('tenant_whatsapp_instances')
+              .update({
+                status: 'connecting',
+                qr_code: qr,
+                qr_expires_at: expiresAt,
+                updated_at: nowIso,
+              })
+              .eq('tenant_id', tenantId);
 
-        invalidateTenantHealthCache(tenantId);
-        return {
-          status: 'connecting',
-          instanceName: row.pending_instance_name,
-          qrCode: qr,
-          expiresAt,
-          rotating: true,
-        };
+            return {
+              status: 'connecting',
+              instanceName: row.pending_instance_name,
+              qrCode: qr,
+              expiresAt,
+              rotating: true,
+            };
+          }
+        } catch {
+          // Fall through to create a fresh replacement
+        }
       }
-      // If pending instance itself is ghost/corrupted/missing, fall through to create a fresh replacement
     }
 
-    // Case 2: Check active instance health (deep socket check on explicit connect/refresh)
-    const activeHealth = await checkInstanceHealthDirect(row.instance_name, {
-      verifySocket: true,
-    });
+    // Case 2: Check active instance health
+    const activeHealth = await checkInstanceHealthDirect(row.instance_name);
 
     if (activeHealth.state === 'transient_error') {
       throw new EvolutionApiError(
-        activeHealth.reason || 'WhatsApp service temporarily unavailable',
+        activeHealth.reason || 'WhatsApp service temporarily busy',
         503
       );
     }
 
-    if (activeHealth.state === 'connected') {
+    // Only treat 'open' as connected if the user hadn't explicitly disconnected the session.
+    // If `row.status === 'disconnected'` while Evolution still reports 'open' (stale session after
+    // manual phone unlink), proceed to logout + clean QR/rotation instead of returning fake 'connected'!
+    if (
+      (activeHealth.state === 'connected' || activeHealth.state === 'reconnecting') &&
+      row.status !== 'disconnected'
+    ) {
       await syncAndVerifyInstanceWebhook(admin, tenantId, row.instance_name);
       await admin
         .from('tenant_whatsapp_instances')
@@ -246,15 +240,28 @@ export async function connectOrRotateTenantWhatsApp(
         })
         .eq('tenant_id', tenantId);
 
-      invalidateTenantHealthCache(tenantId);
+      const cachedPhone =
+        row.evolution_data?.connected_phone_instance === row.instance_name
+          ? row.evolution_data?.connected_phone || null
+          : null;
+
       return {
         status: 'connected',
         instanceName: row.instance_name,
-        connectedPhone: activeHealth.connectedPhone,
+        connectedPhone: cachedPhone,
       };
     }
 
-    // Case 3: Clean disconnect (NOT ghost) -> try reconnecting the same instance first
+    // If row was marked disconnected while Evolution remained in stale 'open', attempt logout first
+    if (activeHealth.state === 'connected' && row.status === 'disconnected') {
+      try {
+        await logoutInstance(row.instance_name);
+      } catch {
+        // Ignore if Evolution rejects logout on a stale socket; safe rotation below handles it
+      }
+    }
+
+    // Case 3: Try reconnecting existing instance if cleanly disconnected
     if (activeHealth.state === 'disconnected') {
       try {
         const reconnect = await fetchInstanceQR(row.instance_name);
@@ -273,7 +280,6 @@ export async function connectOrRotateTenantWhatsApp(
             })
             .eq('tenant_id', tenantId);
 
-          invalidateTenantHealthCache(tenantId);
           return {
             status: 'connecting',
             instanceName: row.instance_name,
@@ -283,12 +289,11 @@ export async function connectOrRotateTenantWhatsApp(
           };
         }
       } catch {
-        // Fall through to safe rotation if reconnect fails on a corrupted instance
+        // Fall through to safe rotation
       }
     }
 
-    // Case 4: Ghost/corrupted/missing instance -> SAFE ROTATION
-    // Create and verify replacement instance in `pending_instance_name` BEFORE switching active `instance_name`
+    // Case 4: Safe rotation into `pending_instance_name` (keeps active `instance_name` intact until paired)
     const replacementName = generateCleanInstanceName(tenantId);
     const created = await createInstance(replacementName);
     const qr = extractQrBase64(created);
@@ -314,7 +319,6 @@ export async function connectOrRotateTenantWhatsApp(
       })
       .eq('tenant_id', tenantId);
 
-    invalidateTenantHealthCache(tenantId);
     return {
       status: 'connecting',
       instanceName: replacementName,
@@ -327,9 +331,6 @@ export async function connectOrRotateTenantWhatsApp(
   }
 }
 
-/**
- * Cleanly logs out the tenant's WhatsApp session WITHOUT deleting the Evolution instance.
- */
 export async function disconnectTenantWhatsApp(tenantId: string): Promise<{
   disconnected: boolean;
   instanceName: string | null;
@@ -349,7 +350,6 @@ export async function disconnectTenantWhatsApp(tenantId: string): Promise<{
     try {
       await logoutInstance(row.instance_name);
     } catch (err: any) {
-      // If socket was already closed/ghosted, logout may return 400/428; still mark disconnected
       console.warn('[whatsapp/disconnect] Non-blocking logout warning:', err?.message || err);
     }
 
@@ -361,12 +361,12 @@ export async function disconnectTenantWhatsApp(tenantId: string): Promise<{
         pending_instance_name: null,
         qr_code: null,
         qr_expires_at: null,
+        evolution_data: {},
         last_checked_at: nowIso,
         updated_at: nowIso,
       })
       .eq('tenant_id', tenantId);
 
-    invalidateTenantHealthCache(tenantId);
     return { disconnected: true, instanceName: row.instance_name };
   } finally {
     await releaseTenantLock(admin, tenantId);

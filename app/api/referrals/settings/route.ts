@@ -7,6 +7,7 @@ import {
   configureInstanceReferralWebhook,
   extractWhatsAppInviteCode,
   fetchGroupInviteInfo,
+  getCanonicalEvolutionWebhookUrl,
   getConnectedInstancePhone,
   WebhookSyncResult,
 } from '@/lib/evolutionApi';
@@ -80,7 +81,7 @@ export async function GET() {
         connected_phone: health.connectedPhone,
       },
       webhookEnvConfigured: Boolean(
-        process.env.N8N_GROUP_JOIN_WEBHOOK_URL?.trim() && process.env.N8N_WEBHOOK_SECRET?.trim()
+        getCanonicalEvolutionWebhookUrl() && process.env.N8N_WEBHOOK_SECRET?.trim()
       ),
     },
     { headers: NO_STORE_HEADERS }
@@ -202,22 +203,20 @@ export async function PUT(request: Request) {
 
     const health = await checkTenantWhatsAppHealth(tenant.tenantId, { forceFresh: true });
 
-    if (health.degraded) {
+    if (health.status !== 'connected') {
+      if (health.degraded) {
+        return NextResponse.json(
+          {
+            error:
+              'WhatsApp server is busy processing messages right now. Please try saving again in a moment.',
+          },
+          { status: 503, headers: NO_STORE_HEADERS }
+        );
+      }
       return NextResponse.json(
         {
           error:
-            'Could not verify your connected WhatsApp instance right now. Please try again in a moment.',
-        },
-        { status: 503, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    if (!health.liveConnected) {
-      return NextResponse.json(
-        {
-          error: health.isGhost
-            ? 'Your WhatsApp session was disconnected on your phone. Please reconnect WhatsApp in Property Outreach before activating Direct Chat.'
-            : 'Your WhatsApp instance must be connected (online) to activate Direct Chat mode so incoming referral messages can be attributed.',
+            'Your WhatsApp instance must be connected (online) to activate Direct Chat mode so incoming referral messages can be attributed.',
         },
         { status: 400, headers: NO_STORE_HEADERS }
       );

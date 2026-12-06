@@ -4,7 +4,7 @@ import { getAuthenticatedTenant, isAuthError } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabaseServer';
 import { maskPhoneNumber } from '@/lib/phone';
 import { buildMediatorPortalUrl } from '@/lib/qr';
-import { sendWhatsAppText } from '@/lib/evolutionApi';
+import { isTerminalDisconnectError, sendWhatsAppText } from '@/lib/evolutionApi';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
@@ -115,6 +115,12 @@ export async function POST(
         mediatorNotified = true;
       }
     } catch (err: any) {
+      if (isTerminalDisconnectError(err)) {
+        await admin
+          .from('tenant_whatsapp_instances')
+          .update({ status: 'disconnected', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenant.tenantId);
+      }
       console.warn('[referrals/review] Non-blocking mediator notification failed:', err?.message || err);
     }
   }

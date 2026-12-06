@@ -309,17 +309,23 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [waQrExpiresAt]);
 
-  // 5. Connect WhatsApp Action
+  // 5. Connect / Refresh WhatsApp Action
   const handleConnectWhatsApp = async () => {
     setWaLoading(true);
     setWaError(null);
     try {
+      if (waStatus === 'connected') {
+        await checkWhatsAppStatus(true);
+        return;
+      }
+
       const res = await fetch('/api/whatsapp/connect', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Failed to connect WhatsApp');
       }
 
+      setWaDegraded(false);
       setWaStatus(data.status);
       if (data.status === 'connected') {
         setWaQrCode(null);
@@ -334,7 +340,7 @@ export default function Home() {
       }
     } catch (err: any) {
       setWaError(err.message || 'Error connecting to WhatsApp');
-      setWaStatus('error');
+      setWaStatus((prev) => (prev === 'connected' ? 'connected' : 'error'));
     } finally {
       setWaLoading(false);
     }
@@ -1000,7 +1006,7 @@ export default function Home() {
                 {waDegraded && (
                   <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs text-amber-600 dark:text-amber-300 flex items-start gap-1.5">
                     <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
-                    <span>WhatsApp service is temporarily slow or unreachable. Retrying will confirm your live status.</span>
+                    <span>WhatsApp server is busy processing messages. Your session remains active.</span>
                   </div>
                 )}
 
