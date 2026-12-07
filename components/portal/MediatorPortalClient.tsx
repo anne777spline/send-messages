@@ -401,10 +401,8 @@ export default function MediatorPortalClient({
     <div className={`min-h-screen pb-24 ${bgClass}`}>
       {/* Top App Bar */}
       <header
-        className={`sticky top-0 z-20 backdrop-blur-md border-b ${
-          darkMode
-            ? 'bg-[#181818]/90 border-white/[0.08]'
-            : 'bg-[#f2f2f7]/90 border-black/[0.04]'
+        className={`sticky top-0 z-20 backdrop-blur-md ${
+          darkMode ? 'bg-[#181818]/90' : 'bg-[#f2f2f7]/90'
         }`}
       >
         <div className="max-w-md mx-auto px-4 h-16 flex items-center justify-between gap-3">
